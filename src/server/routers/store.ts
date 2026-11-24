@@ -245,7 +245,7 @@ export const trackRouter = router({
 const canSkipPayment = (user: { role: string } | null | undefined) => env.mockPayments() || user?.role === "admin";
 
 export const checkoutRouter = router({
-  config: publicProcedure.query(({ ctx }) => ({ mock: canSkipPayment(ctx.user), adminTest: !env.mockPayments() && ctx.user?.role === "admin", razorpayKeyId: env.razorpay().keyId, google: googleConfigured() })),
+  config: publicProcedure.query(({ ctx }) => ({ mock: canSkipPayment(ctx.user), adminTest: !env.mockPayments() && ctx.user?.role === "admin", canPayOnline: env.razorpayConfigured(), razorpayKeyId: env.razorpay().keyId, google: googleConfigured() })),
   create: protectedProcedure
     .input(
       z.object({
@@ -302,6 +302,17 @@ export const checkoutRouter = router({
         },
       };
     }),
+  /** Admin test order: pay it through the real Razorpay window instead of skipping (shoppers always get Razorpay from create). */
+  payOnline: protectedProcedure.input(z.object({ number: z.string() })).mutation(async ({ ctx, input }) => {
+    if (!env.razorpayConfigured()) throw new TRPCError({ code: "BAD_REQUEST", message: "Online payment isn't set up." });
+    const [o] = await ctx.db.select().from(orders).where(and(eq(orders.number, input.number), eq(orders.userId, ctx.user.id))).limit(1);
+    if (!o) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found" });
+    if (o.status !== "pending_payment") throw new TRPCError({ code: "BAD_REQUEST", message: "This order is no longer waiting for payment." });
+    const rzp = await createRazorpayOrder(o.total, o.number, { order_number: o.number });
+    await ctx.db.update(orders).set({ razorpayOrderId: rzp.id }).where(eq(orders.id, o.id));
+    const addr = o.shippingAddress as { name?: string; phone?: string } | null;
+    return { key: env.razorpay().keyId, orderId: rzp.id, amount: rzp.amount, currency: rzp.currency, prefill: { name: addr?.name ?? "", email: ctx.user.email, contact: addr?.phone ?? "" } };
+  }),
   verify: protectedProcedure
     .input(
       z.union([

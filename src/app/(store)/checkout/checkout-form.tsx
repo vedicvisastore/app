@@ -80,7 +80,7 @@ function checkoutReducer(state: Phase, event: Event): Phase {
 
 const STATE_OPTIONS = INDIAN_STATES.map((s) => ({ value: s, label: s }));
 
-export function CheckoutForm({ email, addresses, mock, adminTest = false }: { email: string; addresses: Address[]; mock: boolean; adminTest?: boolean }) {
+export function CheckoutForm({ email, addresses, mock, adminTest = false, canPayOnline = false }: { email: string; addresses: Address[]; mock: boolean; adminTest?: boolean; canPayOnline?: boolean }) {
   const trpc = useTRPC();
   const router = useRouter();
   const cart = useCart();
@@ -108,6 +108,18 @@ export function CheckoutForm({ email, addresses, mock, adminTest = false }: { em
 
   const create = useMutation(trpc.checkout.create.mutationOptions());
   const verify = useMutation(trpc.checkout.verify.mutationOptions());
+  const payOnline = useMutation(trpc.checkout.payOnline.mutationOptions());
+
+  // Admin test order: use the real Razorpay window (test keys) instead of marking it paid.
+  const payWithRazorpay = async (order: PendingOrder) => {
+    try {
+      const razorpay = await payOnline.mutateAsync({ number: order.number });
+      dispatch({ type: "DISMISSED" });
+      await openPayment({ key: order.key, number: order.number, razorpay });
+    } catch (err) {
+      dispatch({ type: "PAYMENT_FAILED", error: (err as Error).message });
+    }
+  };
 
   const finish = (number: string) => {
     dispatch({ type: "VERIFIED", number });
@@ -291,14 +303,21 @@ export function CheckoutForm({ email, addresses, mock, adminTest = false }: { em
         <div className="fixed inset-0 z-[400] grid place-items-center bg-ink/40 p-4" role="dialog" aria-modal="true" aria-labelledby="mock-title">
           <div className="w-full max-w-sm rounded-3xl bg-paper p-6 text-center shadow-float">
             <p className="text-sm font-bold text-gold-ink">{adminTest ? "Admin Test Order" : "Test Mode"}</p>
-            <h2 id="mock-title" className="mt-1 text-3xl">Skip Payment</h2>
+            <h2 id="mock-title" className="mt-1 text-3xl">{adminTest && canPayOnline ? "Test This Order" : "Skip Payment"}</h2>
             <p className="mt-2 text-sm text-ink-soft">
               {adminTest
-                ? `You’re signed in as an admin, so no money is taken. Order ${phase.order.number} (${inr(phase.order.mock.amount)}) will be marked paid, stock goes out and the confirmation email is sent. Cancel it in Admin → Orders with “put back in stock” when you’re done testing.`
+                ? `You’re signed in as an admin. Order ${phase.order.number} (${inr(phase.order.mock.amount)}): pay it through the real payment window, or mark it paid without paying. Either way stock goes out and the confirmation email is sent. Cancel it in Admin → Orders with “put back in stock” when you’re done testing.`
                 : `Razorpay keys aren’t set, so this dev build skips the real payment window. Order ${phase.order.number}, ${inr(phase.order.mock.amount)}.`}
             </p>
             <div className="mt-6 grid gap-2">
-              <Button onClick={() => confirmPayment(phase.order.number, { mock: true })}>Mark as Paid</Button>
+              {adminTest && canPayOnline && (
+                <Button onClick={() => payWithRazorpay(phase.order)} disabled={payOnline.isPending}>
+                  {payOnline.isPending ? "Opening…" : "Pay with Razorpay"}
+                </Button>
+              )}
+              <Button variant={adminTest && canPayOnline ? "outline" : undefined} onClick={() => confirmPayment(phase.order.number, { mock: true })}>
+                Mark as Paid
+              </Button>
               <Button variant="ghost" onClick={() => dispatch({ type: "DISMISSED" })}>
                 Cancel
               </Button>
