@@ -10,6 +10,7 @@ import { Button, PageLoader, Spinner } from "@/components/ui";
 import { useTRPC } from "@/lib/trpc/client";
 import { adminLabel, cn, customerHref, formatDate, INDIAN_STATES, inr, ORDER_STATUS_LABEL } from "@/lib/utils";
 import { useOrderDocs } from "../_documents";
+import { LabelDialog } from "../_label-dialog";
 import { Card, Field, MoneyInput, PAGE_SIZES, PageHeader, Pagination, Tabs, td, th, useToast } from "../_ui";
 
 const STATUS_TABS = ["all", "paid", "packed", "shipped", "delivered", "cancelled", "pending_payment"] as const;
@@ -135,6 +136,7 @@ function Orders() {
   const [picked, setPicked] = useState<Set<number>>(new Set());
   useEffect(() => setPicked(new Set()), [filterKey]);
   const docs = useOrderDocs((m) => toast(m, "error"));
+  const [labelsOpen, setLabelsOpen] = useState(false);
   const dash = useQuery(trpc.admin.dashboard.queryOptions());
   const counts = dash.data?.byStatus ?? {};
   const products = useQuery({ ...trpc.admin.products.queryOptions({}), enabled: open || !!get("product") });
@@ -162,13 +164,20 @@ function Orders() {
           <Button
             variant="outline"
             disabled={!!docs.busy || (!picked.size && !data?.count)}
-            onClick={() => docs.labels(picked.size ? { ids: [...picked] } : { filter })}
+            onClick={() => setLabelsOpen(true)}
             title={picked.size ? undefined : "Labels for every order in this list (unpaid, cancelled and refunded ones are left out)"}
           >
             {docs.busy ? <Spinner className="size-4" /> : <Printer className="size-4" aria-hidden />}
             {picked.size ? `Print ${picked.size} ${picked.size === 1 ? "Label" : "Labels"}` : "Print Labels"}
           </Button>
         }
+      />
+      <LabelDialog
+        open={labelsOpen}
+        onClose={() => setLabelsOpen(false)}
+        count={picked.size || null}
+        scope={picked.size ? `${picked.size} ticked ${picked.size === 1 ? "order" : "orders"}` : "Every order in this list. Unpaid, cancelled and refunded ones are left out."}
+        onPrint={(layout) => docs.labels(picked.size ? { ids: [...picked] } : { filter }, layout)}
       />
       <Card>
         <div className="px-4 pt-2">

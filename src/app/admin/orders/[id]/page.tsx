@@ -11,6 +11,7 @@ import { PRIMARY_ACTION } from "@/lib/order-machine";
 import { useTRPC } from "@/lib/trpc/client";
 import { customerHref, formatDate, INDIA_POST_TRACK_URL, inr, ORDER_STATUS_LABEL } from "@/lib/utils";
 import { useOrderDocs } from "../../_documents";
+import { LabelDialog } from "../../_label-dialog";
 import { Card, Field, PageHeader, useToast } from "../../_ui";
 
 
@@ -27,6 +28,7 @@ export default function AdminOrder({ params }: { params: Promise<{ id: string }>
   const [status, setStatus] = useState<OrderStatus | "">("");
   const [restock, setRestock] = useState(true);
   const docs = useOrderDocs((m) => toast(m, "error"));
+  const [labelsOpen, setLabelsOpen] = useState(false);
 
   useEffect(() => {
     if (o) {
@@ -68,10 +70,11 @@ export default function AdminOrder({ params }: { params: Promise<{ id: string }>
           <div className="flex flex-wrap items-center gap-2">
             <StatusPill status={o.status} label={ORDER_STATUS_LABEL[o.status]} className="!text-sm" />
             {canLabel && (
-              <Button variant="outline" size="sm" disabled={!!docs.busy} onClick={() => docs.labels({ ids: [o.id] })}>
+              <Button variant="outline" size="sm" disabled={!!docs.busy} onClick={() => setLabelsOpen(true)}>
                 {docs.busy === "labels" ? <Spinner className="size-4" /> : <Tag className="size-4" aria-hidden />} Shipping Label
               </Button>
             )}
+            {canLabel && <LabelDialog open={labelsOpen} onClose={() => setLabelsOpen(false)} count={1} scope={`Order ${o.number}`} onPrint={(layout) => docs.labels({ ids: [o.id] }, layout)} />}
             {o.paidAt && (
               <Button variant="outline" size="sm" disabled={!!docs.busy} onClick={() => docs.invoice(o.id)}>
                 {docs.busy === "invoice" ? <Spinner className="size-4" /> : <FileText className="size-4" aria-hidden />} Invoice

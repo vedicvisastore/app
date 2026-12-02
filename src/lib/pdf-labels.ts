@@ -1,20 +1,19 @@
 /**
- * Shipping labels for thermal (heat) label printers: one 4 × 6 inch (100 × 150 mm) label per page, black only,
- * barcodes drawn as solid bars sized to whole printer dots (203 dpi = 0.125 mm). Built in the browser.
+ * Shipping labels. Each label is drawn as a 100 × 150 mm (4 × 6 in) design, black only, and placed by the chosen
+ * layout (`label-layout.ts`): one per page on a label printer roll, or 1–8 per A4 sheet, scaled and turned to fit.
+ * On a roll at 100 × 150 mm the barcode bars are whole printer dots (203 dpi = 0.125 mm). Built in the browser.
  */
 import { jsPDF } from "jspdf";
 import { code128 } from "./code128";
 import { addressLines, type Business, type LabelData } from "./documents";
+import { DEFAULT_LAYOUT, fit, LABEL_DESIGN, type LabelLayout, sheet } from "./label-layout";
 import { LOGO_BW, logoBw, PDF_FONT, pdfSafe, usePdfFont } from "./pdf-fonts";
 import { formatDate } from "./utils";
 
-export const LABEL_SIZE = { w: 100, h: 150 };
-
-/** Draws a Code 128 barcode filling at most `maxW` mm, centred on cx. Returns its width. */
-function barcode(doc: jsPDF, text: string, cx: number, y: number, maxW: number, h: number) {
+/** Draws a Code 128 barcode filling at most `maxW` mm, centred on cx. `dot` = one printer dot in drawing units. */
+function barcode(doc: jsPDF, text: string, cx: number, y: number, maxW: number, h: number, dot: number) {
   const widths = code128(text);
   const modules = widths.reduce((a, b) => a + b, 0) + 20; // 10 blank modules each side
-  const dot = 0.125;
   const m = Math.max(dot * 2, Math.min(0.5, Math.floor(maxW / modules / dot) * dot));
   const total = modules * m;
   let x = cx - total / 2 + 10 * m;
@@ -26,18 +25,44 @@ function barcode(doc: jsPDF, text: string, cx: number, y: number, maxW: number, 
   return total;
 }
 
-export async function buildLabelsPdf(labels: LabelData[], from: Business): Promise<Blob> {
-  const { w: W, h: H } = LABEL_SIZE;
-  const doc = new jsPDF({ unit: "mm", format: [W, H], orientation: "portrait", compress: true });
+/** Moves drawing so the 100 × 150 design lands at `f` on the current page (PDF space is points from the bottom). */
+function place(doc: jsPDF, f: { x: number; y: number; s: number; rotated: boolean }) {
+  const k = doc.internal.scaleFactor;
+  const P = doc.internal.pageSize.getHeight();
+  const { x, y, s } = f;
+  const Matrix = doc.Matrix as unknown as new (...n: number[]) => ReturnType<jsPDF["Matrix"]>;
+  const m = f.rotated
+    ? new Matrix(0, -s, s, 0, (x + LABEL_DESIGN.h * s - s * P) * k, (P - y) * k) // turned clockwise: top edge on the right
+    : new Matrix(s, 0, 0, s, x * k, (P - y - s * P) * k);
+  doc.setCurrentTransformationMatrix(m);
+}
+
+export async function buildLabelsPdf(labels: LabelData[], from: Business, layout: LabelLayout = DEFAULT_LAYOUT): Promise<Blob> {
+  const { page, spots, pad } = sheet(layout);
+  const doc = new jsPDF({ unit: "mm", format: [page.w, page.h], orientation: page.w > page.h ? "landscape" : "portrait", compress: true });
   const [logo] = await Promise.all([logoBw(), usePdfFont(doc)]);
+  const { w: W, h: H } = LABEL_DESIGN;
   const M = 4;
   const inner = W - 2 * M;
   const t = pdfSafe;
   const font = (size: number, weight: "normal" | "bold" = "normal") => doc.setFont(PDF_FONT, weight).setFontSize(size).setTextColor(0, 0, 0);
   const rule = (y: number, width = 0.5) => doc.setDrawColor(0, 0, 0).setLineWidth(width).line(M, y, W - M, y);
+  const fits = spots.map((sp) => fit(sp, pad));
+  const first = layout.paper === "a4" ? layout.start - 1 : 0;
 
-  labels.forEach((l, i) => {
-    if (i > 0) doc.addPage([W, H], "portrait");
+  const cutLines = () => {
+    if (layout.paper !== "a4" || !layout.cutLines || spots.length < 2) return;
+    doc.setDrawColor(170, 170, 170).setLineWidth(0.2).setLineDashPattern([2, 2], 0);
+    const xs = [...new Set(spots.map((sp) => sp.x))].filter((x) => x > 0);
+    const ys = [...new Set(spots.map((sp) => sp.y))].filter((y) => y > 0);
+    for (const x of xs) doc.line(x, 0, x, page.h);
+    for (const y of ys) doc.line(0, y, page.w, y);
+    doc.setLineDashPattern([], 0);
+  };
+
+  const draw = (l: LabelData, s: number) => {
+    // One printer dot, in drawing units; on A4 (laser/inkjet) bars needn't snap to dots.
+    const dot = layout.paper === "roll" ? 0.125 / s : 0.02;
     doc.setDrawColor(0, 0, 0).setLineWidth(0.6).rect(M - 1.5, M - 1.5, W - 2 * M + 3, H - 2 * M + 3);
 
     // Header: logo, carrier + PREPAID
@@ -87,7 +112,7 @@ export async function buildLabelsPdf(labels: LabelData[], from: Business): Promi
     // Tracking (India Post number when known; else space for the booking sticker)
     y += 3;
     if (l.trackingNumber) {
-      barcode(doc, l.trackingNumber, W / 2, y, inner - 4, 13);
+      barcode(doc, l.trackingNumber, W / 2, y, inner - 4, 13, dot);
       font(10, "bold");
       doc.text(l.trackingNumber.split("").join(" "), W / 2, y + 17.5, { align: "center" });
       y += 21;
@@ -102,7 +127,7 @@ export async function buildLabelsPdf(labels: LabelData[], from: Business): Promi
 
     // Order barcode + summary
     y += 3;
-    barcode(doc, l.number, W / 2, y, inner - 20, 10);
+    barcode(doc, l.number, W / 2, y, inner - 20, 10, dot);
     y += 14;
     font(9.5, "bold");
     doc.text(`Order ${l.number}`, W / 2, y, { align: "center" });
@@ -128,6 +153,19 @@ export async function buildLabelsPdf(labels: LabelData[], from: Business): Promi
     doc.text(t(from.name), M + 1, fy + 8.5);
     font(8.5);
     doc.text(fromLines.length ? fromText.slice(0, 4) : ["Add the return address in Admin → Settings"], M + 1, fy + 12.3);
+  };
+
+  labels.forEach((l, i) => {
+    const n = i + first;
+    const spot = n % spots.length;
+    if (i === 0 || spot === 0) {
+      if (i > 0) doc.addPage([page.w, page.h], page.w > page.h ? "landscape" : "portrait");
+      cutLines();
+    }
+    doc.saveGraphicsState();
+    place(doc, fits[spot]);
+    draw(l, fits[spot].s);
+    doc.restoreGraphicsState();
   });
 
   return doc.output("blob");
