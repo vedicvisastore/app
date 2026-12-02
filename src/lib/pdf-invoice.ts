@@ -33,7 +33,7 @@ export async function buildInvoicePdf(d: InvoiceData): Promise<Blob> {
   doc.text(t(b.name), M, y);
   y += 5;
   font(9, "normal", SOFT);
-  const sellerLines = [...b.address.split("\n").map((l) => l.trim()).filter(Boolean), [b.email, b.phone].filter(Boolean).join("  ·  "), b.gstin ? `GSTIN: ${b.gstin}` : ""].filter(Boolean);
+  const sellerLines = [...(b.address ?? "").split("\n").map((l) => l.trim()).filter(Boolean), [b.email, b.phone].filter(Boolean).join("  ·  "), b.gstin ? `GSTIN: ${b.gstin}` : ""].filter(Boolean);
   for (const l of sellerLines) {
     doc.text(t(l), M, y, { maxWidth: 95 });
     y += 4.4;

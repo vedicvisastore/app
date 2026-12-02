@@ -5,7 +5,8 @@ import { DEFAULT_SETTINGS, type StoreSettings } from "@/lib/settings-defaults";
 
 export function getSettings(db: DB): Promise<StoreSettings> {
   // Read on every page (layout): memory 30 s, then Redis until an admin changes something.
-  return sharedCached("settings", { memoryMs: 30_000 }, () => loadSettings(db));
+  // A copy cached before a deploy that added new settings lacks those keys: fill them from the defaults.
+  return sharedCached("settings", { memoryMs: 30_000 }, () => loadSettings(db)).then((s) => ({ ...DEFAULT_SETTINGS, ...s }));
 }
 
 async function loadSettings(db: DB): Promise<StoreSettings> {

@@ -117,7 +117,7 @@ export async function buildLabelsPdf(labels: LabelData[], from: Business): Promi
     y += c.length * 3.4 + 1.5;
 
     // FROM (return address) at the bottom
-    const fromLines = from.address.split("\n").map((s) => s.trim()).filter(Boolean);
+    const fromLines = (from.address ?? "").split("\n").map((s) => s.trim()).filter(Boolean);
     const fromText = doc.setFontSize(8.5).splitTextToSize(t([...fromLines, from.phone ? `Phone ${from.phone}` : ""].filter(Boolean).join(", ")), inner - 2) as string[];
     const fromH = 9 + Math.min(fromText.length, 4) * 3.6;
     const fy = H - M - fromH;
