@@ -7,7 +7,7 @@ import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { addressLines, type InvoiceData } from "./documents";
 import { rupeesInWords } from "./money-words";
-import { PDF_FONT, pdfSafe, usePdfFont } from "./pdf-fonts";
+import { LOGO_BW, logoBw, PDF_FONT, pdfSafe, usePdfFont } from "./pdf-fonts";
 import { formatDate, inr } from "./utils";
 
 const INK: [number, number, number] = [17, 24, 39];
@@ -17,7 +17,7 @@ const BAND: [number, number, number] = [245, 246, 248];
 
 export async function buildInvoicePdf(d: InvoiceData): Promise<Blob> {
   const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
-  await usePdfFont(doc);
+  const [logo] = await Promise.all([logoBw(), usePdfFont(doc)]);
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();
   const M = 16;
@@ -25,11 +25,13 @@ export async function buildInvoicePdf(d: InvoiceData): Promise<Blob> {
   const t = pdfSafe;
   const font = (size: number, weight: "normal" | "bold" = "normal", color = INK) => doc.setFont(PDF_FONT, weight).setFontSize(size).setTextColor(...color);
 
-  // Seller, top left
-  let y = M + 4;
-  font(18, "bold");
+  // Logo and seller, top left
+  const logoH = 17;
+  doc.addImage(logo, "PNG", M, M - 2, logoH * LOGO_BW.ratio, logoH, "logo-bw", "FAST");
+  let y = M + logoH + 3;
+  font(11, "bold");
   doc.text(t(b.name), M, y);
-  y += 6;
+  y += 5;
   font(9, "normal", SOFT);
   const sellerLines = [...b.address.split("\n").map((l) => l.trim()).filter(Boolean), [b.email, b.phone].filter(Boolean).join("  ·  "), b.gstin ? `GSTIN: ${b.gstin}` : ""].filter(Boolean);
   for (const l of sellerLines) {

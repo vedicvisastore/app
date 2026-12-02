@@ -5,7 +5,7 @@
 import { jsPDF } from "jspdf";
 import { code128 } from "./code128";
 import { addressLines, type Business, type LabelData } from "./documents";
-import { PDF_FONT, pdfSafe, usePdfFont } from "./pdf-fonts";
+import { LOGO_BW, logoBw, PDF_FONT, pdfSafe, usePdfFont } from "./pdf-fonts";
 import { formatDate } from "./utils";
 
 export const LABEL_SIZE = { w: 100, h: 150 };
@@ -29,7 +29,7 @@ function barcode(doc: jsPDF, text: string, cx: number, y: number, maxW: number, 
 export async function buildLabelsPdf(labels: LabelData[], from: Business): Promise<Blob> {
   const { w: W, h: H } = LABEL_SIZE;
   const doc = new jsPDF({ unit: "mm", format: [W, H], orientation: "portrait", compress: true });
-  await usePdfFont(doc);
+  const [logo] = await Promise.all([logoBw(), usePdfFont(doc)]);
   const M = 4;
   const inner = W - 2 * M;
   const t = pdfSafe;
@@ -40,15 +40,16 @@ export async function buildLabelsPdf(labels: LabelData[], from: Business): Promi
     if (i > 0) doc.addPage([W, H], "portrait");
     doc.setDrawColor(0, 0, 0).setLineWidth(0.6).rect(M - 1.5, M - 1.5, W - 2 * M + 3, H - 2 * M + 3);
 
-    // Header: carrier + PREPAID
-    let y = M + 6;
-    font(13, "bold");
-    doc.text(t(l.carrier || "India Post"), M + 1, y);
+    // Header: logo, carrier + PREPAID
+    const logoH = 15;
+    doc.addImage(logo, "PNG", M + 0.5, M + 0.5, logoH * LOGO_BW.ratio, logoH, "logo-bw", "FAST");
+    font(12, "bold");
+    doc.text(t(l.carrier || "India Post"), W - M, M + 5, { align: "right" });
     font(10, "bold");
     const badgeW = 26;
-    doc.setFillColor(0, 0, 0).rect(W - M - badgeW, M + 0.5, badgeW, 8, "F");
-    doc.setTextColor(255, 255, 255).text("PREPAID", W - M - badgeW / 2, M + 6, { align: "center" });
-    y = M + 11;
+    doc.setFillColor(0, 0, 0).rect(W - M - badgeW, M + 7.5, badgeW, 8, "F");
+    doc.setTextColor(255, 255, 255).text("PREPAID", W - M - badgeW / 2, M + 13, { align: "center" });
+    let y = M + 17;
     rule(y);
 
     // TO
