@@ -13,25 +13,28 @@ import { googleConfigured } from "../google";
 import { createPendingOrder, expireStaleOrders, markOrderPaid } from "../orders";
 import { quoteCart } from "../pricing";
 import { createRazorpayOrder, verifyPaymentSignature } from "../razorpay";
+import { invoiceData } from "../documents";
 import { getSettings } from "../settings";
+import { ADDRESS_MESSAGES, addressRules, normalisePhone } from "@/lib/address-rules";
+import { INDIAN_STATES } from "@/lib/utils";
 import { protectedProcedure, publicProcedure, router } from "../trpc";
 
 const lineSchema = z.object({ productId: z.number().int().positive(), qty: z.number().int().min(1).max(20) });
 const linesSchema = z.array(lineSchema).max(50);
 
 const addressSchema = z.object({
-  name: z.string().trim().min(2, "Enter the full name").max(80),
-  phone: z
+  name: z.string().trim().refine(addressRules.name, ADDRESS_MESSAGES.name),
+  phone: z.string().trim().refine(addressRules.phone, ADDRESS_MESSAGES.phone).transform(normalisePhone),
+  line1: z.string().trim().refine(addressRules.line1, ADDRESS_MESSAGES.line1),
+  line2: z.string().trim().refine(addressRules.line2, ADDRESS_MESSAGES.line2),
+  landmark: z.string().trim().max(80).optional().nullable(),
+  city: z.string().trim().refine(addressRules.city, ADDRESS_MESSAGES.city),
+  state: z
     .string()
     .trim()
-    .transform((s) => s.replace(/[\s-]/g, "").replace(/^(\+91|91|0)(?=\d{10}$)/, ""))
-    .pipe(z.string().regex(/^[6-9]\d{9}$/, "Enter a 10-digit Indian mobile number")),
-  line1: z.string().trim().min(3, "Enter house / flat and street").max(160),
-  line2: z.string().trim().max(160).optional().nullable(),
-  landmark: z.string().trim().max(80).optional().nullable(),
-  city: z.string().trim().min(2, "Enter the city").max(60),
-  state: z.string().trim().min(2, "Choose the state").max(60),
-  pincode: z.string().trim().regex(/^[1-9]\d{5}$/, "Enter a valid 6-digit pincode"),
+    .refine(addressRules.state, ADDRESS_MESSAGES.state)
+    .transform((v) => INDIAN_STATES.find((s) => s.toLowerCase() === v.toLowerCase()) ?? v),
+  pincode: z.string().trim().refine(addressRules.pincode, ADDRESS_MESSAGES.pincode),
 });
 
 export const authRouter = router({
@@ -207,6 +210,12 @@ export const accountRouter = router({
     ]);
     return { ...o, items, events };
   }),
+  /** The shopper's own invoice, once the order is paid. */
+  invoice: protectedProcedure.input(z.object({ number: z.string() })).query(async ({ ctx, input }) => {
+    const [o] = await ctx.db.select().from(orders).where(and(eq(orders.number, input.number), eq(orders.userId, ctx.user.id))).limit(1);
+    if (!o || !o.paidAt || ["pending_payment", "cancelled", "refunded"].includes(o.status)) throw new TRPCError({ code: "NOT_FOUND", message: "No invoice for this order" });
+    return invoiceData(ctx.db, o);
+  }),
 });
 
 /** Order tracking without logging in: order number + the email used at checkout. */
@@ -266,6 +275,10 @@ export const checkoutRouter = router({
       if (input.saveAddress && !input.addressId) {
         const existing = await ctx.db.select({ id: addresses.id }).from(addresses).where(eq(addresses.userId, ctx.user.id)).limit(1);
         await ctx.db.insert(addresses).values({ ...input.address, userId: ctx.user.id, isDefault: !existing.length });
+      }
+      // A saved address that was missing something and got completed at checkout: update it.
+      if (input.saveAddress && input.addressId) {
+        await ctx.db.update(addresses).set({ ...input.address }).where(and(eq(addresses.id, input.addressId), eq(addresses.userId, ctx.user.id)));
       }
       if (!ctx.user.phone || !ctx.user.name) {
         await ctx.db

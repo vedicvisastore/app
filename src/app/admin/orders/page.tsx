@@ -1,15 +1,16 @@
 "use client";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Search, SlidersHorizontal, X } from "lucide-react";
+import { Printer, Search, SlidersHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { StatusPill } from "@/app/(store)/account/status-pill";
 import { Select } from "@/components/select";
-import { PageLoader, Spinner } from "@/components/ui";
+import { Button, PageLoader, Spinner } from "@/components/ui";
 import { useTRPC } from "@/lib/trpc/client";
 import { adminLabel, cn, customerHref, formatDate, INDIAN_STATES, inr, ORDER_STATUS_LABEL } from "@/lib/utils";
-import { Card, Field, MoneyInput, PAGE_SIZES, PageHeader, Pagination, Tabs, td, th } from "../_ui";
+import { useOrderDocs } from "../_documents";
+import { Card, Field, MoneyInput, PAGE_SIZES, PageHeader, Pagination, Tabs, td, th, useToast } from "../_ui";
 
 const STATUS_TABS = ["all", "paid", "packed", "shipped", "delivered", "cancelled", "pending_payment"] as const;
 type S = (typeof STATUS_TABS)[number];
@@ -83,6 +84,7 @@ const CTRL = "!min-h-10 h-10 !py-1 text-base sm:text-sm";
 
 function Orders() {
   const trpc = useTRPC();
+  const toast = useToast();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -127,6 +129,12 @@ function Orders() {
     pageSize,
   };
   const { data, isLoading, isFetching } = useQuery({ ...trpc.admin.orders.queryOptions(input), placeholderData: keepPreviousData });
+  const { page: _p, pageSize: _ps, ...filter } = input;
+  const filterKey = JSON.stringify(filter);
+  // Ticked orders for label printing; cleared when the filters change.
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  useEffect(() => setPicked(new Set()), [filterKey]);
+  const docs = useOrderDocs((m) => toast(m, "error"));
   const dash = useQuery(trpc.admin.dashboard.queryOptions());
   const counts = dash.data?.byStatus ?? {};
   const products = useQuery({ ...trpc.admin.products.queryOptions({}), enabled: open || !!get("product") });
@@ -147,7 +155,21 @@ function Orders() {
   const list = data?.orders ?? [];
   return (
     <>
-      <PageHeader title="Orders" description="Pack paid orders, then add the India Post tracking number when you hand them over. Customers see every update on their order page." />
+      <PageHeader
+        title="Orders"
+        description="Pack paid orders, then add the India Post tracking number when you hand them over. Customers see every update on their order page."
+        actions={
+          <Button
+            variant="outline"
+            disabled={!!docs.busy || (!picked.size && !data?.count)}
+            onClick={() => docs.labels(picked.size ? { ids: [...picked] } : { filter })}
+            title={picked.size ? undefined : "Labels for every order in this list (unpaid, cancelled and refunded ones are left out)"}
+          >
+            {docs.busy ? <Spinner className="size-4" /> : <Printer className="size-4" aria-hidden />}
+            {picked.size ? `Print ${picked.size} ${picked.size === 1 ? "Label" : "Labels"}` : "Print Labels"}
+          </Button>
+        }
+      />
       <Card>
         <div className="px-4 pt-2">
           <Tabs<S>
@@ -234,12 +256,13 @@ function Orders() {
 
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead><tr className="border-y border-line bg-sky/40"><th className={th}>Order</th><th className={th}>Customer</th><th className={th}>Items</th><th className={th}>Status</th><th className={th}>Tracking</th><th className={`${th} text-right`}>Total</th></tr></thead>
+            <thead><tr className="border-y border-line bg-sky/40"><th className={`${th} w-10 pr-0`}><input type="checkbox" className="size-4 accent-[var(--color-ink)]" aria-label="Tick every order on this page" checked={list.length > 0 && list.every((o) => picked.has(o.id))} onChange={(e) => setPicked((p) => { const n = new Set(p); for (const o of list) e.target.checked ? n.add(o.id) : n.delete(o.id); return n; })} /></th><th className={th}>Order</th><th className={th}>Customer</th><th className={th}>Items</th><th className={th}>Status</th><th className={th}>Tracking</th><th className={`${th} text-right`}>Total</th></tr></thead>
             <tbody>
-              {isLoading && <tr><td className={td} colSpan={6}><PageLoader /></td></tr>}
-              {data && list.length === 0 && <tr><td className={`${td} py-10 text-center text-ink-mute`} colSpan={6}>No orders match.{chips.length > 0 && <> <button type="button" onClick={clearAll} className="font-medium text-royal hover:underline">Clear filters</button></>}</td></tr>}
+              {isLoading && <tr><td className={td} colSpan={7}><PageLoader /></td></tr>}
+              {data && list.length === 0 && <tr><td className={`${td} py-10 text-center text-ink-mute`} colSpan={7}>No orders match.{chips.length > 0 && <> <button type="button" onClick={clearAll} className="font-medium text-royal hover:underline">Clear filters</button></>}</td></tr>}
               {list.map((o) => (
-                <tr key={o.id} className="cursor-pointer border-b border-line last:border-0 hover:bg-sky/40" onClick={() => router.push(`/admin/orders/${o.id}`)}>
+                <tr key={o.id} className={cn("cursor-pointer border-b border-line last:border-0 hover:bg-sky/40", picked.has(o.id) && "bg-sky/50")} onClick={() => router.push(`/admin/orders/${o.id}`)}>
+                  <td className={`${td} w-10 pr-0`} onClick={(e) => e.stopPropagation()}><input type="checkbox" className="size-4 accent-[var(--color-ink)]" aria-label={`Tick order ${o.number}`} checked={picked.has(o.id)} onChange={(e) => setPicked((p) => { const n = new Set(p); e.target.checked ? n.add(o.id) : n.delete(o.id); return n; })} /></td>
                   <td className={td}><Link href={`/admin/orders/${o.id}`} className="font-bold text-royal" onClick={(e) => e.stopPropagation()}>{o.number}</Link><p className="text-xs text-ink-mute">{formatDate(o.createdAt, true)}</p></td>
                   <td className={td}><Link href={customerHref(o.email)} className="font-bold hover:text-royal" onClick={(e) => e.stopPropagation()}>{o.shippingAddress.name}</Link><p className="text-xs text-ink-mute">{o.shippingAddress.phone}, {o.shippingAddress.city ?? o.shippingAddress.pincode}</p></td>
                   <td className={`${td} max-w-[260px]`}><p className="truncate">{o.items.map((i) => `${i.qty}× ${i.name}`).join(", ")}</p></td>

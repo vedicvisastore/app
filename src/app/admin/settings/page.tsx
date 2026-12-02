@@ -67,6 +67,21 @@ export default function SettingsPage() {
             <Field label="Creator’s Instagram" hint="Shown as “Meet the creator”. Leave empty to hide."><input value={s.creatorInstagram} onChange={(e) => setS({ ...s, creatorInstagram: e.target.value })} className="field" placeholder="@vedicvisa or profile link" /></Field>
             <Field label="YouTube" hint="Channel link or @handle"><input value={s.youtube} onChange={(e) => setS({ ...s, youtube: e.target.value })} className="field" placeholder="https://www.youtube.com/@vedicvisa" /></Field>
           </Card>
+          <Card className="space-y-4 p-5">
+            <div>
+              <h2 className="font-sans text-lg font-bold">Invoices and Shipping Labels</h2>
+              <p className="mt-1 text-sm text-ink-soft">Printed at the top of every invoice and as the sender on shipping labels. Support email and phone above are printed too.</p>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Business name"><input value={s.businessName} onChange={(e) => setS({ ...s, businessName: e.target.value })} className="field" placeholder="VedicVisa" /></Field>
+              <Field label="GST number" hint="Leave empty if you're not registered. With it, invoices say “Tax Invoice”.">
+                <input value={s.gstin} onChange={(e) => setS({ ...s, gstin: e.target.value.toUpperCase() })} className="field font-mono" maxLength={15} placeholder="07ABCDE1234F1Z5" />
+              </Field>
+            </div>
+            <Field label="Return address" hint="Where undelivered parcels come back to. Put each line on its own line, with the pincode.">
+              <textarea value={s.businessAddress} onChange={(e) => setS({ ...s, businessAddress: e.target.value })} className="field min-h-24" rows={4} placeholder={"Shop 12, Gali No. 4, Laxmi Nagar\nNew Delhi, Delhi 110092"} />
+            </Field>
+          </Card>
           <Button disabled={save.isPending}>{save.isPending && <Spinner />} Save settings</Button>
         </form>
 

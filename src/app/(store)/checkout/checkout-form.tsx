@@ -11,6 +11,7 @@ import { Select } from "@/components/select";
 import { Button, ButtonLink, Container, Media, ProductArt, Spinner } from "@/components/ui";
 import type { Address } from "@/db/schema";
 import { useTRPC } from "@/lib/trpc/client";
+import { ADDRESS_LABELS, addressProblem } from "@/lib/address-rules";
 import { cn, INDIAN_STATES, inr } from "@/lib/utils";
 
 type Form = { name: string; phone: string; line1: string; line2: string; landmark: string; city: string; state: string; pincode: string };
@@ -79,6 +80,7 @@ function checkoutReducer(state: Phase, event: Event): Phase {
 }
 
 const STATE_OPTIONS = INDIAN_STATES.map((s) => ({ value: s, label: s }));
+const toForm = (a: Address): Form => ({ name: a.name, phone: a.phone, line1: a.line1, line2: a.line2 ?? "", landmark: a.landmark ?? "", city: a.city, state: a.state, pincode: a.pincode });
 
 export function CheckoutForm({ email, addresses, mock, adminTest = false, canPayOnline = false }: { email: string; addresses: Address[]; mock: boolean; adminTest?: boolean; canPayOnline?: boolean }) {
   const trpc = useTRPC();
@@ -86,17 +88,33 @@ export function CheckoutForm({ email, addresses, mock, adminTest = false, canPay
   const cart = useCart();
   const { data: quote, isFetching } = useQuote();
   const [selected, setSelected] = useState<number | "new">(addresses[0]?.id ?? "new");
-  const [form, setForm] = useState<Form>(empty);
+  const savedAddr = selected === "new" ? undefined : addresses.find((a) => a.id === selected);
+  // A saved address missing something (older ones may lack the street/area) is completed in the form before paying.
+  const fixing = !!savedAddr && !!addressProblem(savedAddr);
+  const [form, setForm] = useState<Form>(() => (addresses[0] && addressProblem(addresses[0]) ? toForm(addresses[0]) : empty));
+  const [problem, setProblem] = useState<{ field: string; message: string } | null>(null);
+  const choose = (id: number | "new") => {
+    setSelected(id);
+    setProblem(null);
+    const a = id === "new" ? undefined : addresses.find((x) => x.id === id);
+    setForm(a && addressProblem(a) ? toForm(a) : empty);
+  };
   const [save, setSave] = useState(true);
   const [phase, dispatch] = useReducer(checkoutReducer, { name: "idle" });
   const busy = phase.name === "creating" || phase.name === "paying" || phase.name === "verifying" || phase.name === "done";
   const error = "error" in phase ? phase.error : undefined;
 
-  const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    setForm((f) => ({ ...f, [k]: e.target.value }));
+    if (problem?.field === k) setProblem(null);
+  };
+  const editing = selected === "new" || fixing;
+  const fieldCls = (k: string) => cn("field", problem?.field === k && "!border-gulal");
+  const problemFor = (k: string) => (problem?.field === k ? <p className="mt-1 text-xs font-medium text-gulal">{problem.message}</p> : null);
 
   // Pincode → city/state
   const pinOk = /^[1-9]\d{5}$/.test(form.pincode);
-  const pin = useQuery({ ...trpc.pincode.lookup.queryOptions({ pincode: form.pincode }), enabled: selected === "new" && pinOk });
+  const pin = useQuery({ ...trpc.pincode.lookup.queryOptions({ pincode: form.pincode }), enabled: editing && pinOk });
   useEffect(() => {
     const d = pin.data;
     if (d && d.found) {
@@ -162,13 +180,20 @@ export function CheckoutForm({ email, addresses, mock, adminTest = false, canPay
   async function pay(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
-    const addr = selected === "new" ? form : addresses.find((a) => a.id === selected);
+    const addr = editing ? form : savedAddr;
     if (!addr) return dispatch({ type: "FAILED", error: "Choose a delivery address." });
+    const bad = addressProblem(addr);
+    if (bad) {
+      setProblem({ field: bad[0], message: bad[1] });
+      document.getElementById(bad[0])?.focus();
+      return dispatch({ type: "FAILED", error: bad[1] });
+    }
+    setProblem(null);
     const input = {
       lines: cart.lines,
       couponCode: cart.coupon,
-      address: { name: addr.name, phone: addr.phone, line1: addr.line1, line2: addr.line2 || null, landmark: addr.landmark || null, city: addr.city, state: addr.state, pincode: addr.pincode },
-      saveAddress: selected === "new" && save,
+      address: { name: addr.name, phone: addr.phone, line1: addr.line1, line2: addr.line2 ?? "", landmark: addr.landmark || null, city: addr.city, state: addr.state, pincode: addr.pincode },
+      saveAddress: editing && save,
       addressId: selected === "new" ? undefined : selected,
     };
     const key = JSON.stringify([input.lines, input.couponCode, input.address]);
@@ -214,62 +239,71 @@ export function CheckoutForm({ email, addresses, mock, adminTest = false, canPay
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               {addresses.map((a) => (
                 <label key={a.id} className={cn("cursor-pointer rounded-2xl border-[1.5px] p-4 transition-colors", selected === a.id ? "border-royal bg-sky/60" : "border-line hover:border-line-strong")}>
-                  <input type="radio" name="address" className="sr-only" checked={selected === a.id} onChange={() => setSelected(a.id)} />
+                  <input type="radio" name="address" className="sr-only" checked={selected === a.id} onChange={() => choose(a.id)} />
                   <p className="font-bold">{a.name}</p>
                   <p className="text-sm text-ink-soft">
                     {a.line1}
                     {a.line2 && `, ${a.line2}`}, {a.city}, {a.state} {a.pincode}
                   </p>
                   <p className="mt-1 text-sm text-ink-soft">{a.phone}</p>
+                  {addressProblem(a) && <p className="mt-2 text-xs font-bold text-gulal">Needs a few details before we can deliver here</p>}
                 </label>
               ))}
               <label className={cn("flex cursor-pointer items-center justify-center rounded-2xl border-[1.5px] border-dashed p-4 font-bold transition-colors", selected === "new" ? "border-royal bg-sky/60 text-royal" : "border-line-strong text-ink-soft")}>
-                <input type="radio" name="address" className="sr-only" checked={selected === "new"} onChange={() => setSelected("new")} />
+                <input type="radio" name="address" className="sr-only" checked={selected === "new"} onChange={() => choose("new")} />
                 Deliver somewhere else
               </label>
             </div>
           )}
 
-          {selected === "new" && (
+          {editing && (
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              {fixing && <p className="rounded-xl bg-gulal-soft px-4 py-3 text-sm text-ink sm:col-span-2">This saved address is missing something. Please complete it below; we'll update it in your address book.</p>}
+              <p className="text-xs text-ink-mute sm:col-span-2">All fields are needed except the landmark, so India Post can find you.</p>
               <div>
-                <label className="label" htmlFor="name">Full name</label>
-                <input id="name" required autoComplete="name" className="field" value={form.name} onChange={set("name")} />
+                <label className="label" htmlFor="name">{ADDRESS_LABELS.name}</label>
+                <input id="name" required autoComplete="name" className={fieldCls("name")} value={form.name} onChange={set("name")} />
+                {problemFor("name")}
               </div>
               <div>
-                <label className="label" htmlFor="phone">Mobile number</label>
-                <input id="phone" required type="tel" inputMode="tel" autoComplete="tel" className="field" value={form.phone} onChange={set("phone")} placeholder="10-digit number" />
+                <label className="label" htmlFor="phone">{ADDRESS_LABELS.phone}</label>
+                <input id="phone" required type="tel" inputMode="tel" autoComplete="tel" className={fieldCls("phone")} value={form.phone} onChange={set("phone")} placeholder="10-digit number" />
+                {problemFor("phone")}
+              </div>
+              <div>
+                <label className="label" htmlFor="line1">{ADDRESS_LABELS.line1}</label>
+                <input id="line1" required autoComplete="address-line1" className={fieldCls("line1")} value={form.line1} onChange={set("line1")} placeholder="e.g. Flat 402, Krishna Residency" />
+                {problemFor("line1")}
+              </div>
+              <div>
+                <label className="label" htmlFor="line2">{ADDRESS_LABELS.line2}</label>
+                <input id="line2" required autoComplete="address-line2" className={fieldCls("line2")} value={form.line2} onChange={set("line2")} placeholder="e.g. MG Road, Sector 21" />
+                {problemFor("line2")}
               </div>
               <div className="sm:col-span-2">
-                <label className="label" htmlFor="line1">House / flat, street</label>
-                <input id="line1" required autoComplete="address-line1" className="field" value={form.line1} onChange={set("line1")} />
+                <label className="label" htmlFor="landmark">{ADDRESS_LABELS.landmark}</label>
+                <input id="landmark" className="field" value={form.landmark} onChange={set("landmark")} placeholder="e.g. near Hanuman Mandir" />
               </div>
               <div>
-                <label className="label" htmlFor="line2">Area, colony (optional)</label>
-                <input id="line2" autoComplete="address-line2" className="field" value={form.line2} onChange={set("line2")} />
-              </div>
-              <div>
-                <label className="label" htmlFor="landmark">Landmark (optional)</label>
-                <input id="landmark" className="field" value={form.landmark} onChange={set("landmark")} />
-              </div>
-              <div>
-                <label className="label" htmlFor="pincode">Pincode</label>
-                <input id="pincode" required inputMode="numeric" maxLength={6} autoComplete="postal-code" className="field" value={form.pincode} onChange={(e) => setForm((f) => ({ ...f, pincode: e.target.value.replace(/\D/g, ""), city: "", state: f.state }))} />
+                <label className="label" htmlFor="pincode">{ADDRESS_LABELS.pincode}</label>
+                <input id="pincode" required inputMode="numeric" maxLength={6} autoComplete="postal-code" className={fieldCls("pincode")} value={form.pincode} onChange={(e) => setForm((f) => ({ ...f, pincode: e.target.value.replace(/\D/g, ""), city: "", state: f.state }))} />
                 <p className="mt-1 h-4 text-xs text-ink-mute" aria-live="polite">
-                  {pin.isFetching ? "Looking up pincode…" : pin.data?.found ? <span className="flex items-center gap-1 text-mor"><MapPin className="size-3" /> {pin.data.city}, {pin.data.state}</span> : pinOk && pin.data && !pin.data.found && !("offline" in pin.data) ? "Pincode not found, please check it" : ""}
+                  {problem?.field === "pincode" ? <span className="font-medium text-gulal">{problem.message}</span> : pin.isFetching ? "Looking up pincode…" : pin.data?.found ? <span className="flex items-center gap-1 text-mor"><MapPin className="size-3" /> {pin.data.city}, {pin.data.state}</span> : pinOk && pin.data && !pin.data.found && !("offline" in pin.data) ? "Pincode not found, please check it" : ""}
                 </p>
               </div>
               <div>
-                <label className="label" htmlFor="city">City / district</label>
-                <input id="city" required autoComplete="address-level2" className="field" value={form.city} onChange={set("city")} />
+                <label className="label" htmlFor="city">{ADDRESS_LABELS.city}</label>
+                <input id="city" required autoComplete="address-level2" className={fieldCls("city")} value={form.city} onChange={set("city")} />
+                {problemFor("city")}
               </div>
               <div className="sm:col-span-2">
-                <label className="label" htmlFor="state">State</label>
-                <Select id="state" required autoComplete="address-level1" value={form.state} onChange={(v) => setForm((f) => ({ ...f, state: v }))} placeholder="Choose state" options={STATE_OPTIONS} />
+                <label className="label" htmlFor="state">{ADDRESS_LABELS.state}</label>
+                <Select id="state" required autoComplete="address-level1" value={form.state} onChange={(v) => { setForm((f) => ({ ...f, state: v })); if (problem?.field === "state") setProblem(null); }} placeholder="Choose state" options={STATE_OPTIONS} />
+                {problemFor("state")}
               </div>
               <label className="flex items-center gap-2 text-sm text-ink-soft sm:col-span-2">
                 <input type="checkbox" checked={save} onChange={(e) => setSave(e.target.checked)} className="size-4 accent-royal" />
-                Save this address for next time
+                {fixing ? "Update this address in my address book" : "Save this address for next time"}
               </label>
             </div>
           )}

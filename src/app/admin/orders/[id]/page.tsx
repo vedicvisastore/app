@@ -1,6 +1,6 @@
 "use client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Copy, ExternalLink } from "lucide-react";
+import { ArrowLeft, Copy, ExternalLink, FileText, Tag } from "lucide-react";
 import Link from "next/link";
 import { use, useEffect, useState } from "react";
 import { StatusPill } from "@/app/(store)/account/status-pill";
@@ -10,6 +10,7 @@ import type { OrderStatus } from "@/db/schema";
 import { PRIMARY_ACTION } from "@/lib/order-machine";
 import { useTRPC } from "@/lib/trpc/client";
 import { customerHref, formatDate, INDIA_POST_TRACK_URL, inr, ORDER_STATUS_LABEL } from "@/lib/utils";
+import { useOrderDocs } from "../../_documents";
 import { Card, Field, PageHeader, useToast } from "../../_ui";
 
 
@@ -25,6 +26,7 @@ export default function AdminOrder({ params }: { params: Promise<{ id: string }>
   const [loc, setLoc] = useState("");
   const [status, setStatus] = useState<OrderStatus | "">("");
   const [restock, setRestock] = useState(true);
+  const docs = useOrderDocs((m) => toast(m, "error"));
 
   useEffect(() => {
     if (o) {
@@ -52,6 +54,7 @@ export default function AdminOrder({ params }: { params: Promise<{ id: string }>
   const primary = PRIMARY_ACTION[o.status];
   // Only offer the primary move if the state machine allows it for admins (it also hides "Mark as paid" on paid orders, etc.)
   const next = primary && o.allowedNext.includes(primary.to) && primary.to !== "paid" ? { status: primary.to, label: primary.label } : null;
+  const canLabel = !["pending_payment", "cancelled", "refunded"].includes(o.status);
   const needsTracking = next?.status === "shipped" && !tracking.trim();
   const label = `${a.name}\n${a.line1}${a.line2 ? `, ${a.line2}` : ""}${a.landmark ? `\nNear ${a.landmark}` : ""}\n${a.city}, ${a.state} - ${a.pincode}\nPh: ${a.phone}`;
 
@@ -61,7 +64,21 @@ export default function AdminOrder({ params }: { params: Promise<{ id: string }>
       <PageHeader
         title={`Order ${o.number}`}
         description={`Placed ${formatDate(o.createdAt, true)}${o.paidAt ? `, paid ${formatDate(o.paidAt, true)}` : ""}`}
-        actions={<StatusPill status={o.status} label={ORDER_STATUS_LABEL[o.status]} className="!text-sm" />}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusPill status={o.status} label={ORDER_STATUS_LABEL[o.status]} className="!text-sm" />
+            {canLabel && (
+              <Button variant="outline" size="sm" disabled={!!docs.busy} onClick={() => docs.labels({ ids: [o.id] })}>
+                {docs.busy === "labels" ? <Spinner className="size-4" /> : <Tag className="size-4" aria-hidden />} Shipping Label
+              </Button>
+            )}
+            {o.paidAt && (
+              <Button variant="outline" size="sm" disabled={!!docs.busy} onClick={() => docs.invoice(o.id)}>
+                {docs.busy === "invoice" ? <Spinner className="size-4" /> : <FileText className="size-4" aria-hidden />} Invoice
+              </Button>
+            )}
+          </div>
+        }
       />
 
       <div className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">

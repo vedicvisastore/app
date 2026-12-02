@@ -8,6 +8,7 @@ import { Container, Media, ProductArt } from "@/components/ui";
 import { cn, formatDate, INDIA_POST_TRACK_URL, inr, ORDER_STATUS_LABEL } from "@/lib/utils";
 import { api } from "@/server/caller";
 import { CopyButton } from "./copy-button";
+import { InvoiceButton } from "./invoice-button";
 
 export const metadata: Metadata = { title: "Order details" };
 
@@ -134,6 +135,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
             <div className="flex justify-between"><dt className="text-ink-soft">Shipping</dt><dd className="tabular-nums">{o.shippingFee ? inr(o.shippingFee) : "Free"}</dd></div>
             <div className="flex justify-between border-t border-line pt-2 text-base font-bold"><dt>Paid</dt><dd className="tabular-nums">{inr(o.total)}</dd></div>
           </dl>
+          {o.paidAt && !cancelled && <InvoiceButton number={o.number} />}
         </aside>
       </div>
     </Container>

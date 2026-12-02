@@ -29,6 +29,12 @@ export type StoreSettings = {
   heroSlides: HeroSlideConfig[];
   /** Category slugs shown in the header's Shop menu, in order. Empty = every category with products. */
   menuCategories: string[];
+  /** Name printed on invoices and as the sender on shipping labels. */
+  businessName: string;
+  /** Sender / return address (several lines) for invoices and shipping labels. */
+  businessAddress: string;
+  /** GST number; when set, invoices show it. Empty = not registered. */
+  gstin: string;
 };
 
 export const DEFAULT_SETTINGS: StoreSettings = {
@@ -46,6 +52,9 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   youtube: "https://www.youtube.com/@vedicvisa",
   heroSlides: [],
   menuCategories: [],
+  businessName: "VedicVisa",
+  businessAddress: "",
+  gstin: "",
 };
 
 /** Accepts a handle (@vedicvisa) or a full URL and returns a safe https link, or null. */

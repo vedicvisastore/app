@@ -40,6 +40,7 @@ import { getSettings, saveSettings } from "../settings";
 import { productSalesDetail, productSalesTable } from "../product-analytics";
 import { clearEditCookie, clearPreviewCookie, editCookie, encodePreview, previewCookie } from "../content-preview";
 import { moveStock, setStock } from "../stock";
+import { businessInfo, invoiceData, labelData } from "../documents";
 import { ALLOWED_MEDIA, deleteMedia, mediaBucket, presignUpload } from "../storage";
 import { adminProcedure, protectedProcedure, router } from "../trpc";
 
@@ -81,6 +82,39 @@ const productInput = z.object({
   launchAt: z.date().nullable().optional(),
   components: z.array(z.object({ productId: z.number(), qty: z.number().int().min(1).max(50) })).default([]),
 });
+
+
+/** Filters shared by the Orders list and bulk label printing. */
+const orderFilter = z.object({
+  status: z.enum(STATUSES).optional(),
+  q: z.string().max(100).optional(),
+  includePending: z.boolean().default(false),
+  /** Order placed in [from, to). */
+  from: z.string().datetime().optional(),
+  to: z.string().datetime().optional(),
+  state: z.string().max(60).optional(),
+  productId: z.number().int().positive().optional(),
+  minTotal: z.number().int().min(0).optional(),
+  maxTotal: z.number().int().min(0).optional(),
+  offer: z.enum(["coupon", "discount", "none"]).optional(),
+  sort: z.enum(["new", "old", "high", "low"]).default("new"),
+});
+const ORDER_SORT = { new: desc(orders.createdAt), old: asc(orders.createdAt), high: desc(orders.total), low: asc(orders.total) };
+function orderWhere(input: z.infer<typeof orderFilter>) {
+  return and(
+    input.status ? eq(orders.status, input.status) : input.includePending ? undefined : sql`${orders.status} <> 'pending_payment'`,
+    input.q
+      ? or(ilike(orders.number, `%${input.q}%`), ilike(orders.email, `%${input.q}%`), sql`${orders.shippingAddress}->>'phone' ilike ${"%" + input.q + "%"}`, sql`${orders.shippingAddress}->>'name' ilike ${"%" + input.q + "%"}`, ilike(orders.trackingNumber, `%${input.q}%`))
+      : undefined,
+    input.from ? gte(orders.createdAt, new Date(input.from)) : undefined,
+    input.to ? sql`${orders.createdAt} < ${input.to}` : undefined,
+    input.state ? sql`${orders.shippingAddress}->>'state' = ${input.state}` : undefined,
+    input.productId ? sql`exists (select 1 from ${orderItems} where ${orderItems.orderId} = ${orders.id} and ${orderItems.productId} = ${input.productId})` : undefined,
+    input.minTotal != null ? gte(orders.total, input.minTotal) : undefined,
+    input.maxTotal != null ? sql`${orders.total} <= ${input.maxTotal}` : undefined,
+    input.offer === "coupon" ? isNotNull(orders.couponCode) : input.offer === "discount" ? sql`${orders.discountTotal} > 0` : input.offer === "none" ? eq(orders.discountTotal, 0) : undefined,
+  );
+}
 
 export const adminRouter = router({
   dashboard: adminProcedure.query(async ({ ctx }) => {
@@ -433,38 +467,14 @@ export const adminRouter = router({
   // ── Orders ─────────────────────────────────────────────
   orders: adminProcedure
     .input(
-      z.object({
-        status: z.enum(STATUSES).optional(),
-        q: z.string().max(100).optional(),
-        includePending: z.boolean().default(false),
-        /** Order placed in [from, to). */
-        from: z.string().datetime().optional(),
-        to: z.string().datetime().optional(),
-        state: z.string().max(60).optional(),
-        productId: z.number().int().positive().optional(),
-        minTotal: z.number().int().min(0).optional(),
-        maxTotal: z.number().int().min(0).optional(),
-        offer: z.enum(["coupon", "discount", "none"]).optional(),
-        sort: z.enum(["new", "old", "high", "low"]).default("new"),
+      orderFilter.extend({
         page: z.number().int().min(1).default(1),
         pageSize: z.number().int().min(1).max(100).default(50),
       }),
     )
     .query(async ({ ctx, input }) => {
-      const where = and(
-        input.status ? eq(orders.status, input.status) : input.includePending ? undefined : sql`${orders.status} <> 'pending_payment'`,
-        input.q
-          ? or(ilike(orders.number, `%${input.q}%`), ilike(orders.email, `%${input.q}%`), sql`${orders.shippingAddress}->>'phone' ilike ${"%" + input.q + "%"}`, sql`${orders.shippingAddress}->>'name' ilike ${"%" + input.q + "%"}`, ilike(orders.trackingNumber, `%${input.q}%`))
-          : undefined,
-        input.from ? gte(orders.createdAt, new Date(input.from)) : undefined,
-        input.to ? sql`${orders.createdAt} < ${input.to}` : undefined,
-        input.state ? sql`${orders.shippingAddress}->>'state' = ${input.state}` : undefined,
-        input.productId ? sql`exists (select 1 from ${orderItems} where ${orderItems.orderId} = ${orders.id} and ${orderItems.productId} = ${input.productId})` : undefined,
-        input.minTotal != null ? gte(orders.total, input.minTotal) : undefined,
-        input.maxTotal != null ? sql`${orders.total} <= ${input.maxTotal}` : undefined,
-        input.offer === "coupon" ? isNotNull(orders.couponCode) : input.offer === "discount" ? sql`${orders.discountTotal} > 0` : input.offer === "none" ? eq(orders.discountTotal, 0) : undefined,
-      );
-      const order = { new: desc(orders.createdAt), old: asc(orders.createdAt), high: desc(orders.total), low: asc(orders.total) }[input.sort];
+      const where = orderWhere(input);
+      const order = ORDER_SORT[input.sort];
       const [list, [sum]] = await Promise.all([
         ctx.db.select().from(orders).where(where).orderBy(order, desc(orders.id)).limit(input.pageSize).offset((input.page - 1) * input.pageSize),
         ctx.db.select({ count: sql<number>`count(*)`.mapWith(Number), total: sql<number>`coalesce(sum(${orders.total}), 0)`.mapWith(Number) }).from(orders).where(where),
@@ -546,6 +556,24 @@ export const adminRouter = router({
     };
   }),
 
+  /** Invoice for one order (built into a PDF in the browser). Only for orders that were paid. */
+  invoice: adminProcedure.input(z.object({ id: z.number() })).query(async ({ ctx, input }) => {
+    const [o] = await ctx.db.select().from(orders).where(eq(orders.id, input.id)).limit(1);
+    if (!o) throw new TRPCError({ code: "NOT_FOUND" });
+    if (!o.paidAt) throw new TRPCError({ code: "BAD_REQUEST", message: "This order hasn't been paid, so there's no invoice yet." });
+    return invoiceData(ctx.db, o);
+  }),
+  /** Shipping labels: chosen orders, or every order matching the Orders filters (unpaid and cancelled ones left out), at most 200. */
+  labels: adminProcedure
+    .input(z.object({ ids: z.array(z.number().int()).max(200).optional(), filter: orderFilter.optional() }))
+    .query(async ({ ctx, input }) => {
+      const printable = sql`${orders.status} not in ('pending_payment','cancelled','refunded')`;
+      const where = input.ids ? and(inArray(orders.id, input.ids.length ? input.ids : [-1]), printable) : and(orderWhere(input.filter ?? orderFilter.parse({})), printable);
+      const list = await ctx.db.select().from(orders).where(where).orderBy(ORDER_SORT[input.filter?.sort ?? "old"], asc(orders.id)).limit(201);
+      if (list.length > 200) throw new TRPCError({ code: "BAD_REQUEST", message: "That's more than 200 orders. Narrow the filters (for example the Paid tab or a date) and try again." });
+      const [business, labels] = await Promise.all([businessInfo(ctx.db), labelData(ctx.db, list)]);
+      return { business, labels };
+    }),
   order: adminProcedure.input(z.object({ id: z.number() })).query(async ({ ctx, input }) => {
     const [o] = await ctx.db.select().from(orders).where(eq(orders.id, input.id)).limit(1);
     if (!o) throw new TRPCError({ code: "NOT_FOUND" });
@@ -863,6 +891,14 @@ export const adminRouter = router({
         instagram: z.string().max(200),
         creatorInstagram: z.string().max(200).optional(),
         youtube: z.string().max(200),
+        businessName: z.string().trim().max(120).optional(),
+        businessAddress: z.string().trim().max(400).optional(),
+        gstin: z
+          .string()
+          .trim()
+          .toUpperCase()
+          .refine((v) => v === "" || /^[0-9]{2}[A-Z0-9]{13}$/.test(v), "A GST number has 15 letters and digits, like 07ABCDE1234F1Z5")
+          .optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
