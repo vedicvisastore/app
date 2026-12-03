@@ -2,7 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpToLine, Plus } from "lucide-react";
 import Link from "next/link";
-import { Suspense, useState } from "react";
+import { Suspense } from "react";
 import { ButtonLink, Media, ProductArt, Spinner , PageLoader } from "@/components/ui";
 import { Select } from "@/components/select";
 import type { Visibility } from "@/db/schema";
@@ -35,6 +35,7 @@ const BOXES = anyOf("Any", [
   { value: "out", label: "Not in any box" },
 ]);
 const ALSO = anyOf("Any", [
+  { value: "pinned", label: "Pinned to top" },
   { value: "sale", label: "On sale (MRP shown)" },
   { value: "soon", label: "Launching soon" },
   { value: "nophoto", label: "No photo yet" },
@@ -53,7 +54,6 @@ function Products() {
   const trpc = useTRPC();
   const qc = useQueryClient();
   const toast = useToast();
-  const [tab, setTab] = useState<Tab>("all");
   const url = useUrlState();
   const [q, setQ] = useUrlSearch(url);
   const { data, isLoading } = useQuery(trpc.admin.products.queryOptions({ kind: "single" }));
@@ -63,6 +63,10 @@ function Products() {
 
   const all = data ?? [];
   const f = (k: string) => url.get(k);
+  // Tabs and the Visibility filter are the same setting ("vis" in the address), so they always agree.
+  const vis = VIS_OPTIONS.some((o) => o.value === f("vis")) ? (f("vis") as Visibility) : null;
+  const tab: Tab = vis ?? (f("also") === "pinned" ? "pinned" : "all");
+  const setTab = (t: Tab) => url.set({ vis: t === "all" || t === "pinned" ? null : t, also: t === "pinned" ? "pinned" : f("also") === "pinned" ? null : f("also") || null });
   const marginOf = (p: { price: number; cost: number }) => (p.price ? ((p.price - p.cost) / p.price) * 100 : 0);
   const min = paise(url, "min");
   const max = paise(url, "max");
@@ -75,7 +79,7 @@ function Products() {
     new: (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
   };
   const list = all
-    .filter((p) => (tab === "all" ? true : tab === "pinned" ? p.pinRank != null : p.visibility === tab))
+    .filter((p) => !vis || p.visibility === vis)
     .filter((p) => !q || `${p.name} ${p.adminName ?? ""} ${p.sku} ${p.categoryName ?? ""}`.toLowerCase().includes(q.trim().toLowerCase()))
     .filter((p) => !f("cat") || (f("cat") === "none" ? !p.categoryName : p.categoryName === f("cat")))
     .filter((p) => {
@@ -92,14 +96,15 @@ function Products() {
       return f("margin") === "under40" ? m < 40 : f("margin") === "40to60" ? m >= 40 && m <= 60 : f("margin") === "over60" ? m > 60 : true;
     })
     .filter((p) => (f("boxes") === "in" ? p.inBundles.length > 0 : f("boxes") === "out" ? p.inBundles.length === 0 : true))
-    .filter((p) => (f("also") === "sale" ? p.mrp != null && p.mrp > p.price : f("also") === "soon" ? p.comingSoon : f("also") === "nophoto" ? p.images.length === 0 : true))
+    .filter((p) => (f("also") === "pinned" ? p.pinRank != null : f("also") === "sale" ? p.mrp != null && p.mrp > p.price : f("also") === "soon" ? p.comingSoon : f("also") === "nophoto" ? p.images.length === 0 : true))
     .filter((p) => (min == null || p.price >= min) && (max == null || p.price <= max));
   const sorter = sorts[f("sort")];
   if (sorter) list.sort(sorter);
-  const paged = usePaged(list, `${tab}|${q}|${url.key}`);
+  const paged = usePaged(list, `${q}|${url.key}`);
   const count = (t: Tab) => all.filter((p) => (t === "pinned" ? p.pinRank != null : p.visibility === t)).length;
   const cats = [...new Set(all.map((p) => p.categoryName).filter((c): c is string => !!c))].sort();
   const defs: FilterDef[] = [
+    { key: "vis", label: "Visibility", kind: "select", options: anyOf("Any", VIS_OPTIONS.map((o) => ({ value: o.value, label: o.value === "internal" ? "Packing & delivery" : o.label }))) },
     { key: "cat", label: "Category", kind: "select", options: anyOf("All categories", [...cats.map((c) => ({ value: c, label: c })), { value: "none", label: "No category" }]), searchable: cats.length > 8 },
     { key: "stock", label: "Stock", kind: "select", options: STOCK },
     { key: "margin", label: "Margin", kind: "select", options: MARGIN },
