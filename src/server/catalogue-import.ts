@@ -1,5 +1,7 @@
 /**
- * Catalogue upload (Admin → Excel): rows matched by SKU. Known SKU → update only the filled cells; new SKU → create.
+ * Catalogue upload (Admin → Excel): rows matched by URL (slug). Known URL → update only the filled cells; new URL →
+ * create. No URL: an old file's SKU, then the URL the name would get, are tried; otherwise it is a new product with
+ * a URL from the name. SKU is optional and made from the name for new products (src/lib/sku.ts).
  * Never deletes. First a check (plan) shows every change and every problem; nothing is written until the owner
  * applies, and a file with problems can't be applied. Applying runs in one transaction.
  */
@@ -8,11 +10,12 @@ import type { DB } from "@/db/connect";
 import { bundleItems, categories, products, type Product, type Visibility } from "@/db/schema";
 import { shelfOf } from "@/lib/shelf";
 import { COLUMNS, VISIBILITY_LABEL, VISIBILITY_VALUE, type ColKey, type RawRow, type SheetName } from "@/lib/catalogue-sheet";
+import { normSku, SKU_RE, uniqueSku } from "@/lib/sku";
 import { inr, slugify } from "@/lib/utils";
 import { setStock } from "./stock";
 
 export type FieldChange = { field: string; from: string; to: string };
-export type PlanRow = { sheet: SheetName; row: number; sku: string; name: string; action: "create" | "update" | "same" | "error"; changes: FieldChange[]; errors: string[] };
+export type PlanRow = { sheet: SheetName; row: number; url: string; sku: string; name: string; action: "create" | "update" | "same" | "error"; changes: FieldChange[]; errors: string[] };
 export type ImportPlan = { rows: PlanRow[]; counts: { create: number; update: number; same: number; error: number }; newCategories: string[]; applied: boolean };
 
 type Patch = Partial<{
@@ -34,7 +37,8 @@ type Patch = Partial<{
   boxOnly: boolean;
   launchAt: Date | null;
   images: string[];
-  contents: { sku: string; qty: number }[];
+  sku: string;
+  contents: { url: string; qty: number }[];
 }>;
 
 const LABEL = Object.fromEntries(COLUMNS.map((c) => [c.key, c.header])) as Record<ColKey, string>;
@@ -43,7 +47,8 @@ const IST = 5.5 * 3600_000;
 type Bad = { error: string };
 const bad = (error: string): Bad => ({ error });
 const isBad = (v: unknown): v is Bad => !!v && typeof v === "object" && !Array.isArray(v) && !(v instanceof Date) && "error" in v;
-const normSku = (s: string) => s.trim().toUpperCase().replace(/\s+/g, "-");
+/** A URL cell: "tulsi-mala", "/p/tulsi-mala" or a full link. */
+const normUrl = (s: string) => slugify(decodeURIComponent(s.trim().replace(/[?#].*$/, "").replace(/\/+$/, "").split("/p/").pop()!.split("/").pop() ?? ""));
 const isDash = (s: string) => /^[-–—]$/.test(s.trim());
 
 function money(s: string): number | Bad {
@@ -80,32 +85,54 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
     db.select({ bundleId: bundleItems.bundleId, productId: bundleItems.productId, qty: bundleItems.qty }).from(bundleItems),
   ]);
   const bySku = new Map(all.map((p) => [p.sku.toUpperCase(), p]));
-  const skuById = new Map(all.map((p) => [p.id, p.sku.toUpperCase()]));
+  const bySlug = new Map(all.map((p) => [p.slug, p]));
+  const slugById = new Map(all.map((p) => [p.id, p.slug]));
   const catById = new Map(cats.map((c) => [c.id, c.name]));
   const catByName = new Map(cats.map((c) => [c.name.toLowerCase(), c]));
   const newCategories = new Set<string>();
 
-  // SKUs this file creates, so boxes can list new items in their contents.
-  const fileSkus = new Map<string, SheetName>();
-  for (const r of rows) {
-    const sku = normSku(r.cells.sku ?? "");
-    if (sku && !bySku.has(sku) && !fileSkus.has(sku)) fileSkus.set(sku, r.sheet);
-  }
-
+  // 1st pass: which product each row is (its URL) and its SKU, so boxes can list items this file creates.
+  const usedSkus = new Set(all.map((p) => p.sku.toUpperCase()));
   const seen = new Set<string>();
-  const plans: (PlanRow & { patch: Patch; existing?: Product })[] = [];
-
-  for (const r of rows) {
+  const keyed = rows.map((r) => {
     const c = r.cells;
     const errors: string[] = [];
-    const sku = normSku(c.sku ?? "");
-    const existing = bySku.get(sku);
+    const url = normUrl(c.url ?? "");
+    const typedSku = normSku(c.sku ?? "");
+    const name = c.name?.trim() ?? "";
+    if (c.url?.trim() && !url) errors.push(`URL “${c.url}” has no letters or numbers`);
+    const existing = url ? bySlug.get(url) : (typedSku && bySku.get(typedSku)) || (name ? bySlug.get(slugify(name)) : undefined);
+    const key = existing?.slug ?? (url || slugify(name));
+    if (!existing && !key && !errors.length) errors.push("Give a URL or a name");
+    if (key && seen.has(key)) errors.push(`/p/${key} appears more than once in the file`);
+    if (key) seen.add(key);
+    let sku = existing?.sku ?? "";
+    if (typedSku && typedSku !== existing?.sku.toUpperCase()) {
+      if (!SKU_RE.test(typedSku)) errors.push(`SKU “${c.sku}” should be 2 to 40 letters, numbers or dashes`);
+      else if (usedSkus.has(typedSku)) errors.push(`SKU ${typedSku} is already used by another product`);
+      else {
+        usedSkus.add(typedSku);
+        sku = typedSku;
+      }
+    } else if (!existing && name) sku = uniqueSku(name, usedSkus);
+    return { r, errors, existing, key, sku };
+  });
+  const fileKeys = new Set(keyed.filter((k) => !k.existing && k.key).map((k) => k.key));
+  const keyBySku = new Map(keyed.filter((k) => !k.existing && k.sku).map((k) => [k.sku, k.key]));
+  /** A contents line's item (URL or SKU) → its URL, or undefined. */
+  const itemKey = (s: string) => {
+    const u = normUrl(s);
+    if (bySlug.has(u) || fileKeys.has(u)) return u;
+    const k = normSku(s);
+    return bySku.get(k)?.slug ?? keyBySku.get(k);
+  };
+
+  const plans: (PlanRow & { patch: Patch; existing?: Product })[] = [];
+
+  for (const { r, errors, existing, key, sku } of keyed) {
+    const c = r.cells;
     const name = c.name?.trim() || existing?.name || "";
-    if (!sku) errors.push("SKU is empty");
-    else if (!/^[A-Z0-9][A-Z0-9\-_.]{1,39}$/.test(sku)) errors.push(`SKU “${c.sku}” should be 2 to 40 letters, numbers or dashes`);
-    else if (seen.has(sku)) errors.push(`SKU ${sku} appears more than once in the file`);
-    seen.add(sku);
-    if (existing && (existing.kind === "bundle") !== (r.sheet === "Boxes")) errors.push(existing.kind === "bundle" ? `${sku} is a box: put it on the Boxes sheet` : `${sku} is a single product: put it on the Products sheet`);
+    if (existing && (existing.kind === "bundle") !== (r.sheet === "Boxes")) errors.push(existing.kind === "bundle" ? `/p/${key} is a box: put it on the Boxes sheet` : `/p/${key} is a single product: put it on the Products sheet`);
 
     const patch: Patch = {};
     const take = (key: ColKey, fn: (v: string) => unknown) => {
@@ -145,18 +172,19 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
     });
     if (r.sheet === "Boxes")
       take("contents", (v) => {
-        const items: { sku: string; qty: number }[] = [];
+        const items: { url: string; qty: number }[] = [];
         for (const line of v.split(/[\n;]+/).map((s) => s.trim()).filter(Boolean)) {
           const m = /^(.+?)(?:\s*[x×*]\s*(\d+))?$/i.exec(line);
-          const s = normSku(m?.[1] ?? "");
+          const raw = m?.[1]?.trim() ?? "";
           const qty = m?.[2] ? parseInt(m[2], 10) : 1;
-          if (!s) continue;
-          if (s === sku) return bad("a box can't contain itself");
-          if (!bySku.has(s) && !fileSkus.has(s)) return bad(`item ${s} is not in the store or this file`);
-          if (qty < 1 || qty > 50) return bad(`quantity for ${s} should be 1 to 50`);
-          const same = items.find((i) => i.sku === s);
+          if (!raw) continue;
+          const u = itemKey(raw);
+          if (!u) return bad(`item ${raw} is not in the store or this file`);
+          if (u === key) return bad("a box can't contain itself");
+          if (qty < 1 || qty > 50) return bad(`quantity for ${raw} should be 1 to 50`);
+          const same = items.find((i) => i.url === u);
           if (same) same.qty += qty;
-          else items.push({ sku: s, qty });
+          else items.push({ url: u, qty });
         }
         return items.length ? items : bad("no items listed");
       });
@@ -185,6 +213,10 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
     const cmp = (field: string, from: string, to: string) => from !== to && changes.push({ field, from, to });
     const p = existing;
     if (patch.name !== undefined) cmp("Name", p?.name ?? "", patch.name);
+    if (sku && sku !== (p?.sku ?? "")) {
+      patch.sku = sku;
+      cmp("SKU", p?.sku ?? "", sku);
+    }
     if (patch.adminName !== undefined) cmp("Admin name", p?.adminName ?? "", patch.adminName ?? "");
     if (patch.bundleGroup !== undefined) cmp("Box group", p?.bundleGroup ?? "", patch.bundleGroup ?? "");
     if (patch.category !== undefined) cmp("Category", p?.categoryId ? (catById.get(p.categoryId) ?? "") : "", patch.category ?? "");
@@ -207,13 +239,13 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
       if (JSON.stringify(before) !== JSON.stringify(patch.images)) cmp("Photos", `${before.length} photos`, `${patch.images!.length} photos`);
     }
     if (patch.contents !== undefined) {
-      const before = p ? comps.filter((x) => x.bundleId === p.id).map((x) => `${skuById.get(x.productId)} x ${x.qty}`).sort().join(", ") : "";
-      const after = patch.contents.map((x) => `${x.sku} x ${x.qty}`).sort().join(", ");
+      const before = p ? comps.filter((x) => x.bundleId === p.id).map((x) => `${slugById.get(x.productId)} x ${x.qty}`).sort().join(", ") : "";
+      const after = patch.contents.map((x) => `${x.url} x ${x.qty}`).sort().join(", ");
       cmp("Contents", before, after);
     }
 
     const action: PlanRow["action"] = errors.length ? "error" : !existing ? "create" : changes.length ? "update" : "same";
-    plans.push({ sheet: r.sheet, row: r.row, sku, name, action, changes, errors, patch, existing });
+    plans.push({ sheet: r.sheet, row: r.row, url: key, sku, name, action, changes, errors, patch, existing });
   }
 
   const counts = { create: 0, update: 0, same: 0, error: 0 };
@@ -234,20 +266,14 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
       catId.set(key, row.id);
       return row.id;
     };
-    const usedSlugs = new Set(all.map((p) => p.slug));
-    const uniqueSlug = (base: string) => {
-      let s = base || "product";
-      for (let i = 2; usedSlugs.has(s); i++) s = `${base}-${i}`;
-      usedSlugs.add(s);
-      return s;
-    };
-    const idBySku = new Map(all.map((p) => [p.sku.toUpperCase(), p.id]));
+    const idByUrl = new Map(all.map((p) => [p.slug, p.id]));
     const costChanged = new Set<number>();
     const contentsChanged = new Set<number>();
 
     const fields = async (patch: Patch) => {
       const f: Partial<typeof products.$inferInsert> = {};
       if (patch.name !== undefined) f.name = patch.name;
+      if (patch.sku !== undefined) f.sku = patch.sku;
       if (patch.adminName !== undefined) f.adminName = patch.adminName && patch.adminName !== patch.name ? patch.adminName : null;
       if (patch.bundleGroup !== undefined) f.bundleGroup = patch.bundleGroup;
       if (patch.category !== undefined) f.categoryId = await ensureCat(patch.category);
@@ -272,9 +298,9 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
       const f = await fields(p.patch);
       const [row] = await tx
         .insert(products)
-        .values({ ...f, sku: p.sku, name: p.patch.name!, price: p.patch.price!, slug: uniqueSlug(slugify(p.patch.name!)), kind: p.sheet === "Boxes" ? "bundle" : "single", visibility: (p.patch.visibility as Visibility | undefined) ?? "hidden", stock: null })
+        .values({ ...f, sku: p.sku, name: p.patch.name!, price: p.patch.price!, slug: p.url, kind: p.sheet === "Boxes" ? "bundle" : "single", visibility: (p.patch.visibility as Visibility | undefined) ?? "hidden", stock: null })
         .returning({ id: products.id });
-      idBySku.set(p.sku, row.id);
+      idByUrl.set(p.url, row.id);
       if (p.patch.cost !== undefined) costChanged.add(row.id);
     }
     for (const p of plans.filter((x) => x.action === "update")) {
@@ -284,14 +310,14 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
     }
     // 2. Box contents (replace the list when given).
     for (const p of plans.filter((x) => (x.action === "create" || x.action === "update") && x.patch.contents)) {
-      const id = idBySku.get(p.sku)!;
+      const id = idByUrl.get(p.url)!;
       await tx.delete(bundleItems).where(eq(bundleItems.bundleId, id));
-      await tx.insert(bundleItems).values(p.patch.contents!.map((it) => ({ bundleId: id, productId: idBySku.get(it.sku)!, qty: it.qty })));
+      await tx.insert(bundleItems).values(p.patch.contents!.map((it) => ({ bundleId: id, productId: idByUrl.get(it.url)!, qty: it.qty })));
       contentsChanged.add(id);
     }
     // 3. Stock counts, through the ledger.
     for (const p of plans.filter((x) => (x.action === "create" || x.action === "update") && x.patch.stock !== undefined)) {
-      await setStock(tx, idBySku.get(p.sku)!, p.patch.stock ?? null, opts.userId, "Stock count set from Excel");
+      await setStock(tx, idByUrl.get(p.url)!, p.patch.stock ?? null, opts.userId, "Stock count set from Excel");
     }
     // 4. Box costs follow their contents: boxes whose contents or item costs changed are worked out again.
     const touched = await tx

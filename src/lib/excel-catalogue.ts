@@ -8,6 +8,7 @@ import { COLUMNS, columnByHeader, columnsFor, headerOf, VISIBILITY_CHOICES, VISI
 export type CatalogueData = {
   categories: string[];
   products: {
+    url: string;
     sku: string;
     kind: "single" | "bundle";
     name: string;
@@ -28,7 +29,7 @@ export type CatalogueData = {
     boxOnly: boolean;
     launchAt: Date | string | null;
     photos: string[];
-    contents: { sku: string; qty: number }[];
+    contents: { url: string; qty: number }[];
   }[];
 };
 
@@ -64,6 +65,7 @@ export async function buildCatalogueWorkbook(data: CatalogueData): Promise<Blob>
     const rows = data.products.filter((p) => (sheet === "Boxes") === (p.kind === "bundle"));
     for (const p of rows) {
       ws.addRow({
+        url: p.url,
         sku: p.sku,
         name: p.name,
         adminName: p.adminName ?? "",
@@ -82,7 +84,7 @@ export async function buildCatalogueWorkbook(data: CatalogueData): Promise<Blob>
         comingSoon: p.comingSoon ? "Yes" : "No",
         launchAt: istText(p.launchAt),
         photos: p.photos.join("\n"),
-        contents: p.contents.map((c) => `${c.sku} x ${c.qty}`).join("\n"),
+        contents: p.contents.map((c) => `${c.url} x ${c.qty}`).join("\n"),
       });
     }
     // Formats and pick-lists also on 300 empty rows below, so new rows typed there get them too.
@@ -117,12 +119,12 @@ function readMe(ws: ExcelJS.Worksheet) {
   ws.addRow(["VedicVisa catalogue file"]).font = { bold: true, size: 16, color: { argb: SHYAM } };
   ws.addRow([]);
   const rules = [
-    "Each row is one product. The SKU decides which one: a SKU already in the store updates that product, a new SKU creates a new product.",
+    "Each row is one product. The URL decides which one: a URL already in the store updates that product, a new URL creates a new product. For a new product you can leave URL and SKU empty: both are made from the name.",
     "An empty cell means: leave it as it is. Only filled cells change anything.",
     "Nothing is ever deleted by this file. To hide a product, set Visibility to Hidden.",
     "A dash (-) clears an optional value (admin name, category, tagline, description, MRP, pin, launch date). In Stock, a dash stops tracking stock.",
     "Single items go on the Products sheet, boxes and sets on the Boxes sheet.",
-    "Box contents: one item per line, as SKU x quantity. Filling it replaces the box's list. Box cost is worked out from its contents.",
+    "Box contents: one item per line, as URL (or SKU) x quantity. Filling it replaces the box's list. Box cost is worked out from its contents.",
     "Upload the file in Admin → Excel. You'll see every change and any problem before anything is saved.",
   ];
   rules.forEach((r, i) => {
@@ -178,7 +180,7 @@ export async function parseCatalogueWorkbook(buf: ArrayBuffer): Promise<{ rows: 
     ws.eachRow({ includeEmpty: false }, (row, n) => {
       if (headerRow) return;
       const first = text(row.getCell(1).value).trim();
-      if (/^sku\b/i.test(first)) {
+      if (/^(url|sku)\b/i.test(first)) {
         headerRow = n;
         row.eachCell((cell, col) => {
           const c = columnByHeader(sheet, text(cell.value));
@@ -188,7 +190,7 @@ export async function parseCatalogueWorkbook(buf: ArrayBuffer): Promise<{ rows: 
       }
     });
     if (!headerRow) {
-      warnings.push(`${sheet}: no header row starting with SKU, so the sheet was skipped.`);
+      warnings.push(`${sheet}: no header row starting with URL or SKU, so the sheet was skipped.`);
       continue;
     }
     ws.eachRow({ includeEmpty: false }, (row, n) => {

@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, notInArray, or, sql, sum } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, ne, notInArray, or, sql, sum } from "drizzle-orm";
 import { z } from "zod";
 import {
   addresses,
@@ -24,6 +24,7 @@ import { ROW_LIMIT, type RawRow } from "@/lib/catalogue-sheet";
 import { importCatalogue } from "../catalogue-import";
 import { festivalState } from "@/lib/festival-status";
 import { safeRibbonHref } from "@/lib/settings-defaults";
+import { normSku, SKU_RE, skuBase, uniqueSku } from "@/lib/sku";
 import { slugify } from "@/lib/utils";
 import { availability, listStoreProducts } from "../catalog";
 import { automaticHeroSlides, HERO_MAX_SLIDES, HERO_PRODUCTS } from "@/lib/hero-slides";
@@ -62,7 +63,8 @@ const productInput = z.object({
   id: z.number().optional(),
   name: z.string().trim().min(2).max(120),
   adminName: z.string().trim().max(120).nullable().optional(),
-  sku: z.string().trim().min(2).max(40),
+  /** Empty: made from the name (src/lib/sku.ts). */
+  sku: z.string().trim().max(40).optional(),
   slug: z.string().trim().max(120).optional(),
   kind: z.enum(["single", "bundle"]),
   bundleGroup: z.string().trim().max(60).nullable().optional(),
@@ -192,9 +194,15 @@ export const adminRouter = router({
   }),
   saveProduct: adminProcedure.input(productInput).mutation(async ({ ctx, input }) => {
     const { id, components, ...data } = input;
-    const sku = data.sku.toUpperCase().replace(/\s+/g, "-");
-    const [skuClash] = await ctx.db.select({ id: products.id }).from(products).where(eq(products.sku, sku)).limit(1);
-    if (skuClash && skuClash.id !== id) throw new TRPCError({ code: "CONFLICT", message: `SKU ${sku} is already used by another product.` });
+    let sku = normSku(data.sku ?? "");
+    if (sku) {
+      if (!SKU_RE.test(sku)) throw new TRPCError({ code: "BAD_REQUEST", message: "SKU should be 2 to 40 letters, numbers or dashes." });
+      const [skuClash] = await ctx.db.select({ id: products.id }).from(products).where(eq(products.sku, sku)).limit(1);
+      if (skuClash && skuClash.id !== id) throw new TRPCError({ code: "CONFLICT", message: `SKU ${sku} is already used by another product.` });
+    } else {
+      const taken = await ctx.db.select({ sku: products.sku }).from(products).where(and(ilike(products.sku, `${skuBase(data.name)}%`), id ? ne(products.id, id) : undefined));
+      sku = uniqueSku(data.name, new Set(taken.map((t) => t.sku.toUpperCase())));
+    }
     if (data.kind === "bundle" && components.some((c) => c.productId === id)) throw new TRPCError({ code: "BAD_REQUEST", message: "A bundle can't contain itself." });
 
     const values = {
@@ -963,7 +971,7 @@ export const adminRouter = router({
       }),
     )
     .mutation(({ ctx, input }) => importSheet(ctx.db, input)),
-  // ── Excel: catalogue upload (upsert by SKU), catalogue download, stock & sales report ──
+  // ── Excel: catalogue upload (upsert by URL), catalogue download, stock & sales report ──
   importCatalogue: adminProcedure
     .input(
       z.object({
@@ -982,10 +990,11 @@ export const adminRouter = router({
       ctx.db.select().from(bundleItems),
     ]);
     const catName = new Map(cats.map((c) => [c.id, c.name]));
-    const skuOf = new Map(rows.map((p) => [p.id, p.sku]));
+    const slugOf = new Map(rows.map((p) => [p.id, p.slug]));
     return {
       categories: cats.map((c) => c.name),
       products: rows.map((p) => ({
+        url: p.slug,
         sku: p.sku,
         kind: p.kind,
         name: p.name,
@@ -1006,7 +1015,7 @@ export const adminRouter = router({
         boxOnly: p.boxOnly,
         launchAt: p.launchAt,
         photos: p.images,
-        contents: comps.filter((c) => c.bundleId === p.id).map((c) => ({ sku: skuOf.get(c.productId) ?? "?", qty: c.qty })),
+        contents: comps.filter((c) => c.bundleId === p.id).map((c) => ({ url: slugOf.get(c.productId) ?? "?", qty: c.qty })),
       })),
     };
   }),

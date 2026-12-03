@@ -8,6 +8,7 @@ import { Button, Media, ProductArt, Spinner , PageLoader } from "@/components/ui
 import { Select } from "@/components/select";
 import type { ProductKind, Visibility } from "@/db/schema";
 import { useTRPC } from "@/lib/trpc/client";
+import { skuBase } from "@/lib/sku";
 import { adminLabel, cn, inr, slugify } from "@/lib/utils";
 import { fromShelf, type Shelf, shelfOf, shelfOptions } from "@/lib/shelf";
 import { Card, ConfirmButton, Field, MoneyInput, PageHeader, Toggle, useToast } from "../../_ui";
@@ -261,7 +262,7 @@ function Editor({ id }: { id: string }) {
     e.preventDefault();
     save.mutate({
       id: isNew ? undefined : Number(id),
-      name: f.name, adminName: f.adminName.trim() || null, sku: f.sku || "VV-" + slugify(f.name).toUpperCase().slice(0, 24), slug: f.slug || undefined, kind: f.kind,
+      name: f.name, adminName: f.adminName.trim() || null, sku: f.sku.trim() || undefined, slug: f.slug || undefined, kind: f.kind,
       bundleGroup: f.bundleGroup || null, categoryId: f.categoryId, tagline: f.tagline || null, description: f.description || null,
       price: f.price, mrp: f.mrp, cost, stock: f.trackStock ? (f.stock ?? 0) : null, visibility: f.visibility, images: f.images,
       pinRank: f.pinRank, boost: f.boost, featured: f.featured, comingSoon: f.comingSoon, boxOnly: f.kind === "single" && f.boxOnly, launchAt: f.launchAt ? new Date(f.launchAt) : null, components: f.kind === "bundle" ? f.components : [],
@@ -302,8 +303,8 @@ function Editor({ id }: { id: string }) {
               </Field>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="SKU" hint="Must be unique. Leave empty to generate one."><input value={f.sku} onChange={(e) => set("sku", e.target.value.toUpperCase())} className="field font-mono" /></Field>
-              <Field label="URL" hint={`/p/${f.slug || "…"}`}><input value={f.slug} onChange={(e) => { setSlugTouched(true); set("slug", slugify(e.target.value)); }} className="field" /></Field>
+              <Field label="URL" hint={`vedicvisa.com/p/${f.slug || "…"} · made from the name; the product's unique key (also in Excel)`}><input value={f.slug} onChange={(e) => { setSlugTouched(true); set("slug", slugify(e.target.value)); }} className="field" /></Field>
+              <Field label="SKU (optional)" hint="Short code. Leave empty and one is made from the name."><input value={f.sku} onChange={(e) => set("sku", e.target.value.toUpperCase())} placeholder={f.name.trim() ? skuBase(f.name) : "Made from the name"} className="field font-mono" /></Field>
             </div>
             <Field label="Tagline" hint="One line under the name, e.g. “Your first step into daily japa”"><input value={f.tagline} onChange={(e) => set("tagline", e.target.value)} className="field" maxLength={140} /></Field>
             <Field label="Description"><textarea value={f.description} onChange={(e) => set("description", e.target.value)} rows={6} className="field" /></Field>

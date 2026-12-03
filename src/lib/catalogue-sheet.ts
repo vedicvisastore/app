@@ -2,12 +2,14 @@
  * The catalogue Excel file: one definition used for the format guide (Admin → Excel), the download, the upload
  * parser and the server's checks, so they can never disagree.
  *
- * Rules (the owner's): rows are matched by SKU. A known SKU is updated, a new SKU creates a product. An empty cell
- * means "leave as it is". Nothing is ever deleted by a file; a dash (-) clears an optional value.
+ * Rules (the owner's): rows are matched by URL (the product's web address). A known URL is updated, a new one
+ * creates a product; an empty URL is made from the name. SKU is optional (made from the name when empty). An empty
+ * cell means "leave as it is". Nothing is ever deleted by a file; a dash (-) clears an optional value.
  */
 
 export type SheetName = "Products" | "Boxes";
 export type ColKey =
+  | "url"
   | "sku"
   | "name"
   | "adminName"
@@ -28,14 +30,14 @@ export type ColKey =
   | "photos"
   | "contents";
 
-export type ColType = "sku" | "text" | "longtext" | "money" | "int" | "choice" | "yesno" | "date" | "photos" | "contents";
+export type ColType = "url" | "sku" | "text" | "longtext" | "money" | "int" | "choice" | "yesno" | "date" | "photos" | "contents";
 
 export type Column = {
   key: ColKey;
   header: string;
   sheets: SheetName[];
   type: ColType;
-  /** "always": every row needs it. "new": needed only when the SKU is new. */
+  /** "always": every row needs it. "new": needed only when the product is new. */
   required?: "always" | "new";
   /** A dash (-) in this column clears the value. */
   clearable?: boolean;
@@ -53,7 +55,8 @@ export const VISIBILITY_VALUE: Record<string, "public" | "boxonly" | "hidden" | 
 export const VISIBILITY_LABEL = { public: "In store", boxonly: "Only in boxes", hidden: "Hidden", internal: "Packing" } as const;
 
 export const COLUMNS: Column[] = [
-  { key: "sku", header: "SKU", sheets: ["Products", "Boxes"], type: "sku", required: "always", width: 22, help: "The product's code. It decides which product the row is: a code already in the store updates that product, a new code creates one. Letters, numbers and dashes.", example: "VV-TULSI-JAP-MALA" },
+  { key: "url", header: "URL", sheets: ["Products", "Boxes"], type: "url", width: 26, help: "The product's web address (vedicvisa.com/p/…). It decides which product the row is: a URL already in the store updates that product, a new one creates a product. Leave it empty for a new product and it is made from the name. To change a URL, use the product editor.", example: "tulsi-jap-mala" },
+  { key: "sku", header: "SKU", sheets: ["Products", "Boxes"], type: "sku", width: 20, help: "A short product code. Optional: leave it empty and one is made from the name. Filling it changes the code.", example: "VV-TULS-JAP-MAL" },
   { key: "name", header: "Name", sheets: ["Products", "Boxes"], type: "text", required: "new", width: 30, help: "The name shoppers see.", example: "Tulsi Jap Mala" },
   { key: "adminName", header: "Admin name", sheets: ["Products", "Boxes"], type: "text", clearable: true, width: 24, help: "Only you see this, in the admin. A dash clears it.", example: "Tulsi mala, 108 beads, Mathura batch" },
   { key: "group", header: "Box group", sheets: ["Boxes"], type: "text", width: 18, help: "Boxes in the same group are shown together in the store.", example: "Bhakti Boxes", choices: ["Bhakti Boxes", "Japa Sets", "Shringar Kits"] },
@@ -71,7 +74,7 @@ export const COLUMNS: Column[] = [
   { key: "comingSoon", header: "Launching soon", sheets: ["Products", "Boxes"], type: "yesno", width: 12, help: "Yes shows a Launching soon tag and stops sales until the launch date.", example: "No", choices: ["Yes", "No"] },
   { key: "launchAt", header: "Launch date", sheets: ["Products", "Boxes"], type: "date", clearable: true, width: 18, help: "When it goes on sale by itself, India time (2026-12-25 10:00). A dash clears it.", example: "2026-12-25 10:00" },
   { key: "photos", header: "Photos", sheets: ["Products", "Boxes"], type: "photos", width: 40, help: "Photo links, one per line (the first is the cover). If filled, it replaces the photo list. Upload new photos in the product editor and copy their links.", example: "https://media.vedicvisa.com/products/2026/11/abc.jpg" },
-  { key: "contents", header: "Contents", sheets: ["Boxes"], type: "contents", width: 40, help: "What goes in the box: one item per line as SKU x quantity. If filled, it replaces the box's contents. Include packing items too, so cost and stock stay right.", example: "VV-TULSI-JAP-MALA x 1\nVV-GOPI-CHANDAN x 2" },
+  { key: "contents", header: "Contents", sheets: ["Boxes"], type: "contents", width: 40, help: "What goes in the box: one item per line as URL (or SKU) x quantity. If filled, it replaces the box's contents. Include packing items too, so cost and stock stay right.", example: "tulsi-jap-mala x 1\ngopi-chandan x 2" },
 ];
 
 export const columnsFor = (sheet: SheetName) => COLUMNS.filter((c) => c.sheets.includes(sheet));

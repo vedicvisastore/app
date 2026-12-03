@@ -51,7 +51,7 @@ function Guide({ onNext }: { onNext: () => void }) {
         </h2>
         <ol className="space-y-2 text-sm">
           {[
-            ["The SKU decides the product.", "A SKU that's already in the store updates that product. A new SKU creates a new product."],
+            ["The URL decides the product.", "A URL that's already in the store updates that product. A new one creates a product. For new products, URL and SKU can stay empty: both are made from the name."],
             ["Empty means no change.", "Only the cells you fill in change anything. Leave a cell empty to keep what's there."],
             ["Nothing is ever deleted.", "To take something off the store, set its Visibility to Hidden."],
             ["A dash (-) clears a value.", "For optional things like MRP, tagline or launch date. In Stock, a dash stops counting stock."],
@@ -238,7 +238,7 @@ function Upload() {
                   <span className={cn("rounded-full px-2 py-0.5 text-xs font-bold", r.action === "create" ? "bg-mor-soft text-mor" : r.action === "update" ? "bg-sky text-royal" : r.action === "error" ? "bg-gulal-soft text-gulal" : "bg-line text-ink-soft")}>
                     {r.action === "create" ? "New" : r.action === "update" ? "Update" : r.action === "error" ? "Problem" : "No change"}
                   </span>
-                  <b className="font-mono text-xs">{r.sku || "(no SKU)"}</b>
+                  <b className="font-mono text-xs">{r.url || "(no URL)"}</b>
                   <span>{r.name}</span>
                   <span className="ml-auto text-xs text-ink-mute">
                     {r.sheet} row {r.row}
