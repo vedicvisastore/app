@@ -1,7 +1,9 @@
 "use client";
 import { Trash2 } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { useCart } from "@/components/cart/cart-context";
+import { useImages } from "@/components/site/content-context";
 import {
   FreeShippingMeter,
   QtyStepper,
@@ -16,19 +18,21 @@ export default function CartPage() {
   const cart = useCart();
   const { data: quote, isFetching } = useQuote();
   const { rows, synced } = useCartRows(quote);
+  const emptyArt = useImages()["cart.emptyArt"];
 
   if (cart.ready && cart.lines.length === 0)
     return (
-      <Container className="flex flex-col items-center py-28 text-center">
+      <Container className="flex flex-col items-center py-20 text-center">
+        <Image src={emptyArt} data-vv-img="cart.emptyArt" alt="" width={520} height={789} className="vv-rise mb-6 h-auto w-36 sm:w-44" />
         <h1 className="text-[length:var(--text-display-s)]">
-          Your cart is empty
+          Your Cart Is Empty
         </h1>
         <p className="mt-3 max-w-sm text-ink-soft">
           Add a Bhakti Box or a few daily essentials and they’ll wait for you
           here.
         </p>
         <ButtonLink href="/shop" className="mt-7" size="lg">
-          Start shopping
+          Start Shopping
         </ButtonLink>
       </Container>
     );

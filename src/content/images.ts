@@ -8,6 +8,7 @@ export const IMAGE_SLOTS = {
   "brand.logoRound": { label: "Round logo", where: "Footer", value: "/brand/logo-round.jpg", hint: "Square picture; it is shown in a circle." },
   "home.templeArt": { label: "Home painting", where: "Home page, beside the shloka", value: "/brand/hero-temple.jpg", hint: "Tall picture (4 : 5), shown inside the temple arch." },
   "about.art": { label: "Our story painting", where: "Our story page", value: "/brand/hero-temple.jpg", hint: "Tall picture (4 : 5), shown inside the temple arch." },
+  "cart.emptyArt": { label: "Empty cart picture", where: "Cart drawer and cart page, when the cart is empty", value: "/brand/makhan-monkey.webp", hint: "Picture with a see-through background, taller than wide." },
   "shop.emptyArt": { label: "No results picture", where: "Shop, when a search finds nothing", value: "/brand/makhan-monkey.webp", hint: "Picture with a see-through background, taller than wide." },
 } as const;
 

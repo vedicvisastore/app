@@ -1,11 +1,12 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-import { PeacockFeather, Toran } from "@/components/site/ornaments";
+import Image from "next/image";
+import { Toran } from "@/components/site/ornaments";
 import { Minus, Plus, Trash2, Truck, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useTRPC } from "@/lib/trpc/client";
-import { useContent } from "@/components/site/content-context";
+import { useContent, useImages } from "@/components/site/content-context";
 import { cn, inr } from "@/lib/utils";
 import { ButtonLink, Media, ProductArt, Spinner } from "../ui";
 import { useCart } from "./cart-context";
@@ -161,6 +162,7 @@ export function QtyStepper({
 
 export function CartDrawer() {
   const copy = useContent().cart;
+  const emptyArt = useImages()["cart.emptyArt"];
   const cart = useCart();
   const { data: quote } = useQuote();
   const { rows, synced } = useCartRows(quote);
@@ -231,9 +233,7 @@ export function CartDrawer() {
 
         {cart.lines.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
-            <div className="arch grid h-32 w-24 place-items-end justify-center bg-sky pb-2">
-              <PeacockFeather className="h-24 w-auto" />
-            </div>
+            <Image src={emptyArt} data-vv-img="cart.emptyArt" alt="" width={520} height={789} className="vv-rise h-auto w-32" />
             <p className="font-display text-2xl">{copy.emptyTitle}</p>
             <p className="text-ink-soft">{copy.emptyBody}</p>
             <ButtonLink
