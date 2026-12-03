@@ -52,16 +52,3 @@ export function showPdf(blob: Blob, name: string, tab: Window | null) {
   }
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
-
-/** The black-and-white logo (1-bit, prints crisp on thermal printers) as a data URL, with its width / height ratio. */
-export const LOGO_BW = { url: "/brand/logo-bw.png", ratio: 890 / 580 };
-let logo: Promise<string> | null = null;
-export function logoBw(): Promise<string> {
-  logo ??= base64(LOGO_BW.url)
-    .then((b) => `data:image/png;base64,${b}`)
-    .catch((e) => {
-      logo = null;
-      throw e;
-    });
-  return logo;
-}

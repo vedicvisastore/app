@@ -53,7 +53,7 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   heroSlides: [],
   menuCategories: [],
   businessName: "VedicVisa",
-  businessAddress: "",
+  businessAddress: "E-127, Shastri Nagar\nAjmer, Rajasthan - 305001",
   gstin: "",
 };
 

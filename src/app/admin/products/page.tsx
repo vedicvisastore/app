@@ -1,13 +1,14 @@
 "use client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpToLine, Plus, Search } from "lucide-react";
+import { ArrowUpToLine, Plus } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { ButtonLink, Media, ProductArt, Spinner , PageLoader } from "@/components/ui";
 import { Select } from "@/components/select";
 import type { Visibility } from "@/db/schema";
 import { useTRPC } from "@/lib/trpc/client";
 import { adminLabel, cn, inr } from "@/lib/utils";
+import { anyOf, FilterBar, type FilterDef, paise, useUrlSearch, useUrlState } from "../_filters";
 import { Card, ConfirmButton, NumberCell, PageHeader, Pagination, Tabs, td, th, usePaged, useToast } from "../_ui";
 
 type Tab = "all" | "public" | "hidden" | "internal" | "pinned";
@@ -18,23 +19,95 @@ const VIS_OPTIONS: { value: Visibility; label: string }[] = [
   { value: "internal", label: "Packing / internal" },
 ];
 
-export default function ProductsPage() {
+const STOCK = anyOf("Any", [
+  { value: "out", label: "Out of stock" },
+  { value: "low", label: "Low (1 to 5)" },
+  { value: "ok", label: "More than 5" },
+  { value: "none", label: "No limit (not counted)" },
+]);
+const MARGIN = anyOf("Any", [
+  { value: "under40", label: "Under 40%" },
+  { value: "40to60", label: "40% to 60%" },
+  { value: "over60", label: "Over 60%" },
+]);
+const BOXES = anyOf("Any", [
+  { value: "in", label: "Used in a box" },
+  { value: "out", label: "Not in any box" },
+]);
+const ALSO = anyOf("Any", [
+  { value: "sale", label: "On sale (MRP shown)" },
+  { value: "soon", label: "Launching soon" },
+  { value: "nophoto", label: "No photo yet" },
+]);
+const SORTS = [
+  { value: "pin", label: "Pinned first" },
+  { value: "name", label: "Name A to Z" },
+  { value: "price-high", label: "Price high to low" },
+  { value: "price-low", label: "Price low to high" },
+  { value: "stock-low", label: "Least stock first" },
+  { value: "margin-low", label: "Lowest margin first" },
+  { value: "new", label: "Newest first" },
+];
+
+function Products() {
   const trpc = useTRPC();
   const qc = useQueryClient();
   const toast = useToast();
   const [tab, setTab] = useState<Tab>("all");
-  const [q, setQ] = useState("");
+  const url = useUrlState();
+  const [q, setQ] = useUrlSearch(url);
   const { data, isLoading } = useQuery(trpc.admin.products.queryOptions({ kind: "single" }));
   const invalidate = () => qc.invalidateQueries({ queryKey: trpc.admin.products.queryKey() });
   const quick = useMutation(trpc.admin.quickUpdate.mutationOptions({ onSuccess: () => { invalidate(); toast("Saved"); }, onError: (e) => toast(e.message, "error") }));
   const del = useMutation(trpc.admin.deleteProduct.mutationOptions({ onSuccess: () => { invalidate(); toast("Product deleted"); }, onError: (e) => toast(e.message, "error") }));
 
   const all = data ?? [];
+  const f = (k: string) => url.get(k);
+  const marginOf = (p: { price: number; cost: number }) => (p.price ? ((p.price - p.cost) / p.price) * 100 : 0);
+  const min = paise(url, "min");
+  const max = paise(url, "max");
+  const sorts: Record<string, (a: (typeof all)[number], b: (typeof all)[number]) => number> = {
+    name: (a, b) => adminLabel(a).localeCompare(adminLabel(b), "en", { sensitivity: "base" }),
+    "price-high": (a, b) => b.price - a.price,
+    "price-low": (a, b) => a.price - b.price,
+    "stock-low": (a, b) => (a.stock ?? Infinity) - (b.stock ?? Infinity),
+    "margin-low": (a, b) => marginOf(a) - marginOf(b),
+    new: (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+  };
   const list = all
     .filter((p) => (tab === "all" ? true : tab === "pinned" ? p.pinRank != null : p.visibility === tab))
-    .filter((p) => !q || `${p.name} ${p.adminName ?? ""} ${p.sku} ${p.categoryName ?? ""}`.toLowerCase().includes(q.toLowerCase()));
-  const paged = usePaged(list, `${tab}|${q}`);
+    .filter((p) => !q || `${p.name} ${p.adminName ?? ""} ${p.sku} ${p.categoryName ?? ""}`.toLowerCase().includes(q.trim().toLowerCase()))
+    .filter((p) => !f("cat") || (f("cat") === "none" ? !p.categoryName : p.categoryName === f("cat")))
+    .filter((p) => {
+      switch (f("stock")) {
+        case "out": return p.stock === 0;
+        case "low": return p.stock != null && p.stock >= 1 && p.stock <= 5;
+        case "ok": return p.stock != null && p.stock > 5;
+        case "none": return p.stock == null;
+        default: return true;
+      }
+    })
+    .filter((p) => {
+      const m = marginOf(p);
+      return f("margin") === "under40" ? m < 40 : f("margin") === "40to60" ? m >= 40 && m <= 60 : f("margin") === "over60" ? m > 60 : true;
+    })
+    .filter((p) => (f("boxes") === "in" ? p.inBundles.length > 0 : f("boxes") === "out" ? p.inBundles.length === 0 : true))
+    .filter((p) => (f("also") === "sale" ? p.mrp != null && p.mrp > p.price : f("also") === "soon" ? p.comingSoon : f("also") === "nophoto" ? p.images.length === 0 : true))
+    .filter((p) => (min == null || p.price >= min) && (max == null || p.price <= max));
+  const sorter = sorts[f("sort")];
+  if (sorter) list.sort(sorter);
+  const paged = usePaged(list, `${tab}|${q}|${url.key}`);
   const count = (t: Tab) => all.filter((p) => (t === "pinned" ? p.pinRank != null : p.visibility === t)).length;
+  const cats = [...new Set(all.map((p) => p.categoryName).filter((c): c is string => !!c))].sort();
+  const defs: FilterDef[] = [
+    { key: "cat", label: "Category", kind: "select", options: anyOf("All categories", [...cats.map((c) => ({ value: c, label: c })), { value: "none", label: "No category" }]), searchable: cats.length > 8 },
+    { key: "stock", label: "Stock", kind: "select", options: STOCK },
+    { key: "margin", label: "Margin", kind: "select", options: MARGIN },
+    { key: "boxes", label: "In boxes", kind: "select", options: BOXES },
+    { key: "also", label: "Show only", kind: "select", options: ALSO },
+    { key: "min", label: "Price from", kind: "money" },
+    { key: "max", label: "Price up to", kind: "money" },
+  ];
 
   return (
     <>
@@ -57,10 +130,19 @@ export default function ProductsPage() {
             ]}
           />
         </div>
-        <div className="flex items-center gap-2 px-4 py-3">
-          <Search className="size-4 text-ink-mute" aria-hidden />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, SKU or category" className="h-9 flex-1 bg-transparent text-sm outline-none" aria-label="Search products" />
-        </div>
+        <FilterBar
+          url={url}
+          q={q}
+          onQ={setQ}
+          placeholder="Search name, SKU or category"
+          defs={defs}
+          sorts={SORTS}
+          summary={
+            <>
+              <b className="font-semibold text-ink">{list.length}</b> {list.length === 1 ? "product" : "products"}
+            </>
+          }
+        />
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
@@ -124,5 +206,13 @@ export default function ProductsPage() {
         <Pagination {...paged.bar} noun="products" />
       </Card>
     </>
+  );
+}
+
+export default function ProductsPage() {
+  return (
+    <Suspense>
+      <Products />
+    </Suspense>
   );
 }

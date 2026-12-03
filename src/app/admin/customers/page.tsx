@@ -1,40 +1,90 @@
 "use client";
-import { useQuery } from "@tanstack/react-query";
-import { Search } from "lucide-react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { Suspense } from "react";
 import { PageLoader } from "@/components/ui";
 import { useTRPC } from "@/lib/trpc/client";
-import { customerHref, formatDate, inr } from "@/lib/utils";
+import { customerHref, formatDate, INDIAN_STATES, inr } from "@/lib/utils";
+import { anyOf, FilterBar, type FilterDef, paise, useUrlSearch, useUrlState } from "../_filters";
 import { Card, PageHeader, Pagination, td, th, usePaged } from "../_ui";
 
-export default function CustomersPage() {
+const WHO = anyOf("Everyone", [
+  { value: "ordered", label: "Have ordered" },
+  { value: "repeat", label: "Ordered 2 or more times" },
+  { value: "open", label: "Have an open order" },
+  { value: "never", label: "Never ordered" },
+  { value: "account", label: "Have an account" },
+  { value: "guest", label: "Guests (no account)" },
+]);
+const LAST = anyOf("Any time", [
+  { value: "30d", label: "In the last 30 days" },
+  { value: "90d", label: "In the last 90 days" },
+  { value: "365d", label: "In the last year" },
+  { value: "over90", label: "Not in the last 90 days" },
+  { value: "over365", label: "Not in the last year" },
+]);
+const DEFS: FilterDef[] = [
+  { key: "who", label: "Who", kind: "select", options: WHO },
+  { key: "last", label: "Last order", kind: "select", options: LAST },
+  { key: "state", label: "State", kind: "select", options: anyOf("All states", INDIAN_STATES.map((s) => ({ value: s, label: s }))) },
+  { key: "min", label: "Spent from", kind: "money" },
+  { key: "max", label: "Spent up to", kind: "money" },
+];
+const SORTS = [
+  { value: "recent", label: "Latest activity" },
+  { value: "spent", label: "Spent the most" },
+  { value: "orders", label: "Most orders" },
+  { value: "name", label: "Name A to Z" },
+];
+
+function Customers() {
   const trpc = useTRPC();
   const router = useRouter();
-  const [q, setQ] = useState("");
-  const { data, isLoading } = useQuery(trpc.admin.customers.queryOptions({ q: q.trim() || undefined }));
-  const list = data ?? [];
-  const buyers = list.filter((c) => c.orders > 0).length;
-  const paged = usePaged(list, q);
+  const url = useUrlState();
+  const [q, setQ] = useUrlSearch(url);
+  const pick = <T extends string>(k: string, from: { value: string }[]) => (from.some((o) => o.value && o.value === url.get(k)) ? (url.get(k) as T) : undefined);
+  const input = {
+    q: url.get("q") || undefined,
+    who: pick<"ordered" | "never" | "open" | "repeat" | "guest" | "account">("who", WHO),
+    last: pick<"30d" | "90d" | "365d" | "over90" | "over365">("last", LAST),
+    state: url.get("state") || undefined,
+    minSpent: paise(url, "min") ?? undefined,
+    maxSpent: paise(url, "max") ?? undefined,
+    sort: pick<"recent" | "spent" | "orders" | "name">("sort", SORTS) ?? "recent",
+  };
+  const { data, isLoading, isFetching } = useQuery({ ...trpc.admin.customers.queryOptions(input), placeholderData: keepPreviousData });
+  const list = data?.customers ?? [];
+  const paged = usePaged(list, url.key);
 
   return (
     <>
       <PageHeader title="Customers" description="Everyone who has an account or has placed an order. Tap one to see their details and every order they have placed." />
       <Card>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
-          <label className="flex min-w-0 flex-1 items-center gap-2">
-            <Search className="size-4 text-ink-mute" aria-hidden />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, email, phone or city" className="h-9 min-w-0 flex-1 bg-transparent text-base outline-none sm:text-sm" aria-label="Search customers" />
-          </label>
-          <p className="text-sm text-ink-soft">{list.length} people · {buyers} have ordered</p>
-        </div>
+        <FilterBar
+          url={url}
+          q={q}
+          onQ={setQ}
+          placeholder="Search name, email, phone or city"
+          defs={DEFS}
+          sorts={SORTS}
+          busy={isFetching && !isLoading}
+          summary={
+            data ? (
+              <>
+                <b className="font-semibold text-ink">{data.count}</b> {data.count === 1 ? "person" : "people"} · {data.buyers} have ordered · <b className="font-semibold text-ink">{inr(data.spent)}</b> spent
+              </>
+            ) : (
+              "Loading…"
+            )
+          }
+        />
         {isLoading ? (
           <PageLoader />
         ) : (
           <>
             {/* Phones: cards */}
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line border-t border-line md:hidden">
               {paged.rows.map((c) => (
                 <li key={c.email}>
                   <Link href={customerHref(c.email)} className="block px-4 py-3 active:bg-sky">
@@ -55,7 +105,7 @@ export default function CustomersPage() {
             </ul>
             {/* Wider screens: table */}
             <div className="hidden overflow-x-auto md:block">
-              <table className="w-full text-sm">
+              <table className="w-full border-t border-line text-sm">
                 <thead>
                   <tr className="border-b border-line bg-sky/40">
                     <th className={th}>Customer</th>
@@ -98,5 +148,13 @@ export default function CustomersPage() {
         )}
       </Card>
     </>
+  );
+}
+
+export default function CustomersPage() {
+  return (
+    <Suspense>
+      <Customers />
+    </Suspense>
   );
 }

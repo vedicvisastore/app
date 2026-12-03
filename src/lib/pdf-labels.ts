@@ -7,7 +7,7 @@ import { jsPDF } from "jspdf";
 import { code128 } from "./code128";
 import { addressLines, type Business, type LabelData } from "./documents";
 import { DEFAULT_LAYOUT, fit, LABEL_DESIGN, type LabelLayout, sheet } from "./label-layout";
-import { LOGO_BW, logoBw, PDF_FONT, pdfSafe, usePdfFont } from "./pdf-fonts";
+import { PDF_FONT, pdfSafe, usePdfFont } from "./pdf-fonts";
 import { formatDate } from "./utils";
 
 /** Draws a Code 128 barcode filling at most `maxW` mm, centred on cx. `dot` = one printer dot in drawing units. */
@@ -40,7 +40,7 @@ function place(doc: jsPDF, f: { x: number; y: number; s: number; rotated: boolea
 export async function buildLabelsPdf(labels: LabelData[], from: Business, layout: LabelLayout = DEFAULT_LAYOUT): Promise<Blob> {
   const { page, spots, pad } = sheet(layout);
   const doc = new jsPDF({ unit: "mm", format: [page.w, page.h], orientation: page.w > page.h ? "landscape" : "portrait", compress: true });
-  const [logo] = await Promise.all([logoBw(), usePdfFont(doc)]);
+  await usePdfFont(doc);
   const { w: W, h: H } = LABEL_DESIGN;
   const M = 4;
   const inner = W - 2 * M;
@@ -65,9 +65,9 @@ export async function buildLabelsPdf(labels: LabelData[], from: Business, layout
     const dot = layout.paper === "roll" ? 0.125 / s : 0.02;
     doc.setDrawColor(0, 0, 0).setLineWidth(0.6).rect(M - 1.5, M - 1.5, W - 2 * M + 3, H - 2 * M + 3);
 
-    // Header: logo, carrier + PREPAID
-    const logoH = 15;
-    doc.addImage(logo, "PNG", M + 0.5, M + 0.5, logoH * LOGO_BW.ratio, logoH, "logo-bw", "FAST");
+    // Header: store name, carrier + PREPAID
+    font(17, "bold");
+    doc.text(t(from.name), M + 1, M + 7.5);
     font(12, "bold");
     doc.text(t(l.carrier || "India Post"), W - M, M + 5, { align: "right" });
     font(10, "bold");

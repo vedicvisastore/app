@@ -486,7 +486,19 @@ export const adminRouter = router({
     }),
   // ── Customers ──────────────────────────────────────────
   /** Everyone who has an account or has ordered, one row per email: orders, spend, open orders, last seen. */
-  customers: adminProcedure.input(z.object({ q: z.string().max(80).optional() })).query(async ({ ctx, input }) => {
+  customers: adminProcedure
+    .input(
+      z.object({
+        q: z.string().max(80).optional(),
+        who: z.enum(["ordered", "never", "open", "repeat", "guest", "account"]).optional(),
+        state: z.string().max(60).optional(),
+        last: z.enum(["30d", "90d", "365d", "over90", "over365"]).optional(),
+        minSpent: z.number().int().min(0).optional(),
+        maxSpent: z.number().int().min(0).optional(),
+        sort: z.enum(["recent", "spent", "orders", "name"]).default("recent"),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
     const live = sql`${orders.status} in ('paid','packed','shipped','delivered')`;
     const [agg, accounts] = await Promise.all([
       ctx.db
@@ -513,10 +525,43 @@ export const adminRouter = router({
       byEmail.set(key, { ...row, name: u.name ?? row.name, phone: u.phone ?? row.phone, joined: u.createdAt, account: true, admin: u.role === "admin" });
     }
     const t = input.q?.trim().toLowerCase();
-    return [...byEmail.values()]
-      .filter((c) => !t || `${c.email} ${c.name ?? ""} ${c.phone ?? ""} ${c.city ?? ""}`.toLowerCase().includes(t))
-      .sort((a, b) => (b.lastOrder?.getTime() ?? b.joined?.getTime() ?? 0) - (a.lastOrder?.getTime() ?? a.joined?.getTime() ?? 0))
-      .slice(0, 500);
+    const DAY = 86_400_000;
+    const age = (c: { lastOrder: Date | null }) => (c.lastOrder ? Date.now() - c.lastOrder.getTime() : Infinity);
+    const lastOk: Record<NonNullable<typeof input.last>, (c: { lastOrder: Date | null }) => boolean> = {
+      "30d": (c) => age(c) <= 30 * DAY,
+      "90d": (c) => age(c) <= 90 * DAY,
+      "365d": (c) => age(c) <= 365 * DAY,
+      over90: (c) => !!c.lastOrder && age(c) > 90 * DAY,
+      over365: (c) => !!c.lastOrder && age(c) > 365 * DAY,
+    };
+    const recent = (c: { lastOrder: Date | null; joined: Date | null }) => c.lastOrder?.getTime() ?? c.joined?.getTime() ?? 0;
+    const sorts = {
+      recent: (a, b) => recent(b) - recent(a),
+      spent: (a, b) => b.spent - a.spent || recent(b) - recent(a),
+      orders: (a, b) => b.orders - a.orders || b.spent - a.spent,
+      name: (a, b) => (a.name ?? a.email).localeCompare(b.name ?? b.email, "en", { sensitivity: "base" }),
+    } satisfies Record<typeof input.sort, (a: CustomerRow, b: CustomerRow) => number>;
+    type CustomerRow = typeof byEmail extends Map<string, infer R> ? R : never;
+    const all = [...byEmail.values()].filter(
+      (c) =>
+        (!t || `${c.email} ${c.name ?? ""} ${c.phone ?? ""} ${c.city ?? ""}`.toLowerCase().includes(t)) &&
+        (input.who !== "ordered" || c.orders > 0) &&
+        (input.who !== "never" || c.orders === 0) &&
+        (input.who !== "open" || c.open > 0) &&
+        (input.who !== "repeat" || c.orders >= 2) &&
+        (input.who !== "guest" || !c.account) &&
+        (input.who !== "account" || c.account) &&
+        (!input.state || c.state === input.state) &&
+        (!input.last || lastOk[input.last](c)) &&
+        (input.minSpent == null || c.spent >= input.minSpent) &&
+        (input.maxSpent == null || c.spent <= input.maxSpent),
+    );
+    return {
+      count: all.length,
+      buyers: all.filter((c) => c.orders > 0).length,
+      spent: all.reduce((s, c) => s + c.spent, 0),
+      customers: all.sort(sorts[input.sort]).slice(0, 1000),
+    };
   }),
   /** One customer: account details, saved addresses, every order (open first) and totals. */
   customer: adminProcedure.input(z.object({ email: z.string().max(200) })).query(async ({ ctx, input }) => {

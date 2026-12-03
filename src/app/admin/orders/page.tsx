@@ -1,6 +1,6 @@
 "use client";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Printer, Search, SlidersHorizontal, X } from "lucide-react";
+import { FileText, Printer, Search, SlidersHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
@@ -136,6 +136,7 @@ function Orders() {
   const [picked, setPicked] = useState<Set<number>>(new Set());
   useEffect(() => setPicked(new Set()), [filterKey]);
   const docs = useOrderDocs((m) => toast(m, "error"));
+  const [invoiceFor, setInvoiceFor] = useState<number | null>(null);
   const [labelsOpen, setLabelsOpen] = useState(false);
   const dash = useQuery(trpc.admin.dashboard.queryOptions());
   const counts = dash.data?.byStatus ?? {};
@@ -265,10 +266,10 @@ function Orders() {
 
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead><tr className="border-y border-line bg-sky/40"><th className={`${th} w-10 pr-0`}><input type="checkbox" className="size-4 accent-[var(--color-ink)]" aria-label="Tick every order on this page" checked={list.length > 0 && list.every((o) => picked.has(o.id))} onChange={(e) => setPicked((p) => { const n = new Set(p); for (const o of list) e.target.checked ? n.add(o.id) : n.delete(o.id); return n; })} /></th><th className={th}>Order</th><th className={th}>Customer</th><th className={th}>Items</th><th className={th}>Status</th><th className={th}>Tracking</th><th className={`${th} text-right`}>Total</th></tr></thead>
+            <thead><tr className="border-y border-line bg-sky/40"><th className={`${th} w-10 pr-0`}><input type="checkbox" className="size-4 accent-[var(--color-ink)]" aria-label="Tick every order on this page" checked={list.length > 0 && list.every((o) => picked.has(o.id))} onChange={(e) => setPicked((p) => { const n = new Set(p); for (const o of list) e.target.checked ? n.add(o.id) : n.delete(o.id); return n; })} /></th><th className={th}>Order</th><th className={th}>Customer</th><th className={th}>Items</th><th className={th}>Status</th><th className={th}>Tracking</th><th className={`${th} text-right`}>Total</th><th className={`${th} w-px`}><span className="sr-only">Invoice</span></th></tr></thead>
             <tbody>
-              {isLoading && <tr><td className={td} colSpan={7}><PageLoader /></td></tr>}
-              {data && list.length === 0 && <tr><td className={`${td} py-10 text-center text-ink-mute`} colSpan={7}>No orders match.{chips.length > 0 && <> <button type="button" onClick={clearAll} className="font-medium text-royal hover:underline">Clear filters</button></>}</td></tr>}
+              {isLoading && <tr><td className={td} colSpan={8}><PageLoader /></td></tr>}
+              {data && list.length === 0 && <tr><td className={`${td} py-10 text-center text-ink-mute`} colSpan={8}>No orders match.{chips.length > 0 && <> <button type="button" onClick={clearAll} className="font-medium text-royal hover:underline">Clear filters</button></>}</td></tr>}
               {list.map((o) => (
                 <tr key={o.id} className={cn("cursor-pointer border-b border-line last:border-0 hover:bg-sky/40", picked.has(o.id) && "bg-sky/50")} onClick={() => router.push(`/admin/orders/${o.id}`)}>
                   <td className={`${td} w-10 pr-0`} onClick={(e) => e.stopPropagation()}><input type="checkbox" className="size-4 accent-[var(--color-ink)]" aria-label={`Tick order ${o.number}`} checked={picked.has(o.id)} onChange={(e) => setPicked((p) => { const n = new Set(p); e.target.checked ? n.add(o.id) : n.delete(o.id); return n; })} /></td>
@@ -278,6 +279,15 @@ function Orders() {
                   <td className={td}><StatusPill status={o.status} label={ORDER_STATUS_LABEL[o.status]} /></td>
                   <td className={`${td} font-mono text-xs`}>{o.trackingNumber ?? <span className="text-ink-mute">—</span>}</td>
                   <td className={`${td} text-right font-bold tabular-nums`}>{inr(o.total)}</td>
+                  <td className={`${td} w-px pl-2 text-right`} onClick={(e) => e.stopPropagation()}>
+                    {o.paidAt ? (
+                      <Button variant="outline" size="sm" disabled={!!docs.busy} aria-label={`Invoice for ${o.number}`} onClick={() => { setInvoiceFor(o.id); void docs.invoice(o.id); }} className="whitespace-nowrap">
+                        {docs.busy === "invoice" && invoiceFor === o.id ? <Spinner className="size-4" /> : <FileText className="size-4" aria-hidden />} Invoice
+                      </Button>
+                    ) : (
+                      <span className="block text-center text-xs text-ink-mute" title="No invoice until the order is paid">Unpaid</span>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>

@@ -2,13 +2,43 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, Download, Plus } from "lucide-react";
 import Link from "next/link";
-import { Fragment, useState } from "react";
+import { Fragment, Suspense, useState } from "react";
 import { Button, ButtonLink, Media, ProductArt, Spinner , PageLoader } from "@/components/ui";
 import { useTRPC } from "@/lib/trpc/client";
 import { adminLabel, cn, inr } from "@/lib/utils";
+import { anyOf, FilterBar, type FilterDef, paise, useUrlSearch, useUrlState } from "../_filters";
 import { Card, NumberCell, PageHeader, Tabs, Toggle, useToast } from "../_ui";
 
-export default function BundlesPage() {
+const SHOWN = anyOf("Any", [
+  { value: "public", label: "In store" },
+  { value: "hidden", label: "Hidden" },
+]);
+const PACK = anyOf("Any", [
+  { value: "out", label: "Can't pack any" },
+  { value: "low", label: "Low (1 to 5)" },
+  { value: "ok", label: "More than 5" },
+  { value: "none", label: "No limit" },
+]);
+const MARGIN = anyOf("Any", [
+  { value: "under50", label: "Under 50%" },
+  { value: "over50", label: "50% and over" },
+]);
+const ALSO = anyOf("Any", [
+  { value: "pinned", label: "Pinned to top" },
+  { value: "sale", label: "On sale (MRP shown)" },
+  { value: "nophoto", label: "No photo yet" },
+]);
+const SORTS = [
+  { value: "pin", label: "Pinned first" },
+  { value: "name", label: "Name A to Z" },
+  { value: "price-high", label: "Price high to low" },
+  { value: "price-low", label: "Price low to high" },
+  { value: "earn", label: "You earn the most" },
+  { value: "margin-low", label: "Lowest margin first" },
+  { value: "pack-low", label: "Fewest can pack" },
+];
+
+function Bundles() {
   const trpc = useTRPC();
   const qc = useQueryClient();
   const toast = useToast();
@@ -30,7 +60,49 @@ export default function BundlesPage() {
 
   const list = bundles.data ?? [];
   const groups = [...new Set(list.map((b) => b.bundleGroup ?? "Other sets"))];
-  const shown = list.filter((b) => group === "all" || (b.bundleGroup ?? "Other sets") === group);
+  const url = useUrlState();
+  const [q, setQ] = useUrlSearch(url);
+  const f = (k: string) => url.get(k);
+  const min = paise(url, "min");
+  const max = paise(url, "max");
+  const marginOf = (b: { price: number; componentCost: number }) => (b.price ? ((b.price - b.componentCost) / b.price) * 100 : 0);
+  type B = (typeof list)[number];
+  const sorts: Record<string, (a: B, b: B) => number> = {
+    name: (a, b) => adminLabel(a).localeCompare(adminLabel(b), "en", { sensitivity: "base" }),
+    "price-high": (a, b) => b.price - a.price,
+    "price-low": (a, b) => a.price - b.price,
+    earn: (a, b) => b.price - b.componentCost - (a.price - a.componentCost),
+    "margin-low": (a, b) => marginOf(a) - marginOf(b),
+    "pack-low": (a, b) => (a.available ?? Infinity) - (b.available ?? Infinity),
+  };
+  const shown = list
+    .filter((b) => group === "all" || (b.bundleGroup ?? "Other sets") === group)
+    .filter((b) => !q.trim() || `${b.name} ${b.adminName ?? ""} ${b.sku} ${b.components.map((c) => c.name).join(" ")}`.toLowerCase().includes(q.trim().toLowerCase()))
+    .filter((b) => (f("shown") === "public" ? b.visibility === "public" : f("shown") === "hidden" ? b.visibility !== "public" : true))
+    .filter((b) => {
+      switch (f("pack")) {
+        case "out": return b.available === 0;
+        case "low": return b.available != null && b.available >= 1 && b.available <= 5;
+        case "ok": return b.available != null && b.available > 5;
+        case "none": return b.available == null;
+        default: return true;
+      }
+    })
+    .filter((b) => (f("margin") === "under50" ? marginOf(b) < 50 : f("margin") === "over50" ? marginOf(b) >= 50 : true))
+    .filter((b) => !f("has") || b.components.some((c) => String(c.productId) === f("has")))
+    .filter((b) => (f("also") === "pinned" ? b.pinRank != null : f("also") === "sale" ? b.mrp != null && b.mrp > b.price : f("also") === "nophoto" ? b.images.length === 0 : true))
+    .filter((b) => (min == null || b.price >= min) && (max == null || b.price <= max));
+  if (sorts[f("sort")]) shown.sort(sorts[f("sort")]);
+  const items = [...new Map(list.flatMap((b) => b.components).map((c) => [c.productId, c.name])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  const defs: FilterDef[] = [
+    { key: "shown", label: "Visibility", kind: "select", options: SHOWN },
+    { key: "pack", label: "Can pack now", kind: "select", options: PACK },
+    { key: "margin", label: "Margin", kind: "select", options: MARGIN },
+    { key: "has", label: "Has this item", kind: "select", options: anyOf("Any item", items.map(([id, name]) => ({ value: String(id), label: name }))), searchable: true },
+    { key: "also", label: "Show only", kind: "select", options: ALSO },
+    { key: "min", label: "Price from", kind: "money" },
+    { key: "max", label: "Price up to", kind: "money" },
+  ];
 
   const downloadPdf = async () => {
     setPdfBusy(true);
@@ -81,6 +153,21 @@ export default function BundlesPage() {
           </div>
 
           <Card className="divide-y divide-line overflow-hidden">
+            <div>
+              <FilterBar
+                url={url}
+                q={q}
+                onQ={setQ}
+                placeholder="Search box name, SKU or an item inside"
+                defs={defs}
+                sorts={SORTS}
+                summary={
+                  <>
+                    <b className="font-semibold text-ink">{shown.length}</b> {shown.length === 1 ? "box" : "boxes"}
+                  </>
+                }
+              />
+            </div>
             <div className="hidden grid-cols-[minmax(0,2.2fr)_repeat(3,minmax(0,1fr))_2rem_auto] gap-3 bg-sky/40 px-4 py-2.5 text-xs font-bold text-ink-soft md:grid">
               <span>Box</span>
               <span className="text-right">Price</span>
@@ -187,7 +274,7 @@ export default function BundlesPage() {
                 </div>
               );
             })}
-            {!bundles.isLoading && shown.length === 0 && <p className="px-4 py-10 text-center text-sm text-ink-mute">No boxes here yet.</p>}
+            {!bundles.isLoading && shown.length === 0 && <p className="px-4 py-10 text-center text-sm text-ink-mute">{list.length ? "No boxes match." : "No boxes here yet."}</p>}
           </Card>
         </>
       )}
@@ -252,5 +339,13 @@ export default function BundlesPage() {
         </Card>
       )}
     </>
+  );
+}
+
+export default function BundlesPage() {
+  return (
+    <Suspense>
+      <Bundles />
+    </Suspense>
   );
 }

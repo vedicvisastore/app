@@ -4,12 +4,13 @@ import type { DB } from "@/db/connect";
 import { orderItems, type orders } from "@/db/schema";
 import type { Business, InvoiceData, LabelData } from "@/lib/documents";
 import { getSettings } from "./settings";
+import { DEFAULT_SETTINGS } from "@/lib/settings-defaults";
 
 type Order = typeof orders.$inferSelect;
 
 export async function businessInfo(db: DB): Promise<Business> {
   const s = await getSettings(db);
-  return { name: s.businessName || "VedicVisa", address: s.businessAddress ?? "", email: s.supportEmail ?? "", phone: s.supportPhone ?? "", gstin: s.gstin ?? "" };
+  return { name: s.businessName || "VedicVisa", address: s.businessAddress?.trim() || DEFAULT_SETTINGS.businessAddress, email: s.supportEmail ?? "", phone: s.supportPhone ?? "", gstin: s.gstin ?? "" };
 }
 
 export async function invoiceData(db: DB, o: Order): Promise<InvoiceData> {
