@@ -24,3 +24,6 @@ AGENT_LOG.md
 
 # Business data with cost prices: keep out of the repo
 data/VedicvisaStore.xlsx
+
+# Razorpay key download (secret)
+rzp-key.csv
