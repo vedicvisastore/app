@@ -20,7 +20,9 @@ export function ProductCard({ p, priority }: { p: CardProduct; priority?: boolea
           <ProductArt name={p.name} seed={p.id} />
         )}
         <div className="absolute top-3 left-3 flex flex-col items-start gap-1.5">
-          {p.upcoming ? (
+          {p.boxOnly ? (
+            <Badge tone="mor">In Boxes Only</Badge>
+          ) : p.upcoming ? (
             <Badge tone="haldi">{launchLabel(p.launchAt)}</Badge>
           ) : (
             <>
@@ -39,8 +41,16 @@ export function ProductCard({ p, priority }: { p: CardProduct; priority?: boolea
           </Link>
         </h3>
         <div className="mt-auto flex items-end justify-between gap-2 pt-2">
-          <Price price={p.price} mrp={p.mrp} size="sm" />
-          {p.upcoming ? <span className="text-sm font-bold text-gold-ink">Soon</span> : <QuickAdd productId={p.id} disabled={p.available === 0} name={p.name} />}
+          {p.boxOnly ? (
+            <Link href={`/p/${p.slug}`} className="text-sm font-bold text-royal hover:underline">
+              See Which Boxes
+            </Link>
+          ) : (
+            <>
+              <Price price={p.price} mrp={p.mrp} size="sm" />
+              {p.upcoming ? <span className="text-sm font-bold text-gold-ink">Soon</span> : <QuickAdd productId={p.id} disabled={p.available === 0} name={p.name} />}
+            </>
+          )}
         </div>
       </div>
     </article>

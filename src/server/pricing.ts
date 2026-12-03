@@ -72,7 +72,8 @@ export async function quoteCart(
     const ep = effectivePrice(p, sales);
     const qty = merged.get(p.id)!;
     const available = avail.get(p.id) ?? null;
-    if (isUpcoming(p)) problems.push(`${p.name} hasn’t launched yet. Remove it to continue.`);
+    if (p.kind === "single" && p.boxOnly) problems.push(`${p.name} comes only inside a box or set. Remove it to continue.`);
+    else if (isUpcoming(p)) problems.push(`${p.name} hasn’t launched yet. Remove it to continue.`);
     else if (available === 0) problems.push(`${p.name} is out of stock. Remove it to continue.`);
     else if (available != null && qty > available) problems.push(`Only ${available} of ${p.name} left. Lower the quantity to continue.`);
     return {

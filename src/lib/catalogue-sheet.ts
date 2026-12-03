@@ -24,6 +24,7 @@ export type ColKey =
   | "boost"
   | "featured"
   | "comingSoon"
+  | "boxOnly"
   | "launchAt"
   | "photos"
   | "contents";
@@ -68,6 +69,7 @@ export const COLUMNS: Column[] = [
   { key: "boost", header: "Trending boost", sheets: ["Products", "Boxes"], type: "int", width: 12, help: "Extra trending points (one sale = 10).", example: "0" },
   { key: "featured", header: "Featured", sheets: ["Products", "Boxes"], type: "yesno", width: 10, help: "Yes or No.", example: "No", choices: ["Yes", "No"] },
   { key: "comingSoon", header: "Launching soon", sheets: ["Products", "Boxes"], type: "yesno", width: 12, help: "Yes shows a Launching soon tag and stops sales until the launch date.", example: "No", choices: ["Yes", "No"] },
+  { key: "boxOnly", header: "Only in boxes", sheets: ["Products"], type: "yesno", width: 12, help: "Yes = comes inside boxes and sets but isn't sold on its own: its page shows the boxes that have it, with no Add to Cart.", example: "No", choices: ["Yes", "No"] },
   { key: "launchAt", header: "Launch date", sheets: ["Products", "Boxes"], type: "date", clearable: true, width: 18, help: "When it goes on sale by itself, India time (2026-12-25 10:00). A dash clears it.", example: "2026-12-25 10:00" },
   { key: "photos", header: "Photos", sheets: ["Products", "Boxes"], type: "photos", width: 40, help: "Photo links, one per line (the first is the cover). If filled, it replaces the photo list. Upload new photos in the product editor and copy their links.", example: "https://media.vedicvisa.com/products/2026/11/abc.jpg" },
   { key: "contents", header: "Contents", sheets: ["Boxes"], type: "contents", width: 40, help: "What goes in the box: one item per line as SKU x quantity. If filled, it replaces the box's contents. Include packing items too, so cost and stock stay right.", example: "VV-TULSI-JAP-MALA x 1\nVV-GOPI-CHANDAN x 2" },

@@ -30,6 +30,7 @@ type Patch = Partial<{
   boost: number;
   featured: boolean;
   comingSoon: boolean;
+  boxOnly: boolean;
   launchAt: Date | null;
   images: string[];
   contents: { sku: string; qty: number }[];
@@ -135,6 +136,7 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
     take("boost", (v) => int(v, -1000, 1000));
     take("featured", yesno);
     take("comingSoon", yesno);
+    if (r.sheet === "Products") take("boxOnly", yesno);
     take("launchAt", istDate);
     take("photos", (v) => {
       const list = v.split(/[\n|,]+/).map((s) => s.trim()).filter(Boolean);
@@ -189,6 +191,7 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
     if (patch.boost !== undefined) cmp("Trending boost", p ? String(p.boost) : "", String(patch.boost));
     if (patch.featured !== undefined) cmp("Featured", p ? (p.featured ? "Yes" : "No") : "", patch.featured ? "Yes" : "No");
     if (patch.comingSoon !== undefined) cmp("Launching soon", p ? (p.comingSoon ? "Yes" : "No") : "", patch.comingSoon ? "Yes" : "No");
+    if (patch.boxOnly !== undefined) cmp("Only in boxes", p ? (p.boxOnly ? "Yes" : "No") : "", patch.boxOnly ? "Yes" : "No");
     if (patch.launchAt !== undefined) cmp("Launch date", showDate(p?.launchAt ?? null), showDate(patch.launchAt));
     if (patch.images !== undefined || (patch as { photos?: string[] }).photos !== undefined) {
       patch.images = (patch as { photos?: string[] }).photos ?? patch.images;
@@ -251,6 +254,7 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
       if (patch.boost !== undefined) f.boost = patch.boost;
       if (patch.featured !== undefined) f.featured = patch.featured;
       if (patch.comingSoon !== undefined) f.comingSoon = patch.comingSoon;
+      if (patch.boxOnly !== undefined) f.boxOnly = patch.boxOnly;
       if (patch.launchAt !== undefined) f.launchAt = patch.launchAt;
       if (patch.images !== undefined) f.images = patch.images;
       return f;

@@ -32,13 +32,14 @@ type FormState = {
   boost: number;
   featured: boolean;
   comingSoon: boolean;
+  boxOnly: boolean;
   launchAt: string;
   components: { productId: number; qty: number }[];
 };
 
 const blank = (kind: ProductKind): FormState => ({
   name: "", adminName: "", sku: "", slug: "", kind, bundleGroup: kind === "bundle" ? "Bhakti Boxes" : "", categoryId: null, tagline: "", description: "",
-  price: 0, mrp: null, cost: 0, stock: kind === "single" ? 0 : null, trackStock: kind === "single", visibility: "hidden", images: [], pinRank: null, boost: 0, featured: false, comingSoon: false, launchAt: "", components: [],
+  price: 0, mrp: null, cost: 0, stock: kind === "single" ? 0 : null, trackStock: kind === "single", visibility: "hidden", images: [], pinRank: null, boost: 0, featured: false, comingSoon: false, boxOnly: false, launchAt: "", components: [],
 });
 
 function MediaUploader({ images, onChange }: { images: string[]; onChange: (imgs: string[]) => void }) {
@@ -225,7 +226,7 @@ function Editor({ id }: { id: string }) {
     if (!p || loaded) return;
     setF({
       name: p.name, adminName: p.adminName ?? "", sku: p.sku, slug: p.slug, kind: p.kind, bundleGroup: p.bundleGroup ?? "", categoryId: p.categoryId, tagline: p.tagline ?? "", description: p.description ?? "",
-      price: p.price, mrp: p.mrp, cost: p.cost, stock: p.stock, trackStock: p.stock != null, visibility: p.visibility, images: p.images, pinRank: p.pinRank, boost: p.boost, featured: p.featured, comingSoon: p.comingSoon, launchAt: p.launchAt ? new Date(new Date(p.launchAt).getTime() - new Date(p.launchAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "", components: p.components,
+      price: p.price, mrp: p.mrp, cost: p.cost, stock: p.stock, trackStock: p.stock != null, visibility: p.visibility, images: p.images, pinRank: p.pinRank, boost: p.boost, featured: p.featured, comingSoon: p.comingSoon, boxOnly: p.boxOnly, launchAt: p.launchAt ? new Date(new Date(p.launchAt).getTime() - new Date(p.launchAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "", components: p.components,
     });
     setLoaded(true);
   }, [product.data, loaded]);
@@ -262,7 +263,7 @@ function Editor({ id }: { id: string }) {
       name: f.name, adminName: f.adminName.trim() || null, sku: f.sku || "VV-" + slugify(f.name).toUpperCase().slice(0, 24), slug: f.slug || undefined, kind: f.kind,
       bundleGroup: f.bundleGroup || null, categoryId: f.categoryId, tagline: f.tagline || null, description: f.description || null,
       price: f.price, mrp: f.mrp, cost, stock: f.trackStock ? (f.stock ?? 0) : null, visibility: f.visibility, images: f.images,
-      pinRank: f.pinRank, boost: f.boost, featured: f.featured, comingSoon: f.comingSoon, launchAt: f.launchAt ? new Date(f.launchAt) : null, components: f.kind === "bundle" ? f.components : [],
+      pinRank: f.pinRank, boost: f.boost, featured: f.featured, comingSoon: f.comingSoon, boxOnly: f.kind === "single" && f.boxOnly, launchAt: f.launchAt ? new Date(f.launchAt) : null, components: f.kind === "bundle" ? f.components : [],
     });
   };
 
@@ -394,6 +395,14 @@ function Editor({ id }: { id: string }) {
             </div>
             <Toggle checked={f.featured} onChange={(v) => set("featured", v)} label="Featured" />
           </Card>
+
+          {f.kind === "single" && (
+            <Card className="space-y-4 p-5">
+              <h2 className="font-sans text-lg font-bold">Sold Only in Boxes</h2>
+              <p className="text-sm text-ink-soft">For items that come inside boxes and sets but aren’t sold on their own. Shoppers can open its page, but there’s no price, Add to Cart or Buy Now; the page lists the boxes that have it instead.</p>
+              <Toggle checked={f.boxOnly} onChange={(v) => set("boxOnly", v)} label="Only in boxes, not sold on its own" />
+            </Card>
+          )}
 
           <Card className="space-y-4 p-5">
             <h2 className="font-sans text-lg font-bold">Launching soon</h2>

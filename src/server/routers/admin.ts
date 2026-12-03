@@ -79,6 +79,7 @@ const productInput = z.object({
   boost: z.number().int().min(-1000).max(1000).default(0),
   featured: z.boolean().default(false),
   comingSoon: z.boolean().default(false),
+  boxOnly: z.boolean().default(false),
   launchAt: z.date().nullable().optional(),
   components: z.array(z.object({ productId: z.number(), qty: z.number().int().min(1).max(50) })).default([]),
 });
@@ -203,6 +204,7 @@ export const adminRouter = router({
       slug: await uniqueSlug(ctx.db, slugify(data.slug || data.name), id),
       mrp: data.mrp && data.mrp > data.price ? data.mrp : null,
       bundleGroup: data.kind === "bundle" ? data.bundleGroup || null : null,
+      boxOnly: data.kind === "single" && data.boxOnly,
       updatedAt: new Date(),
     };
     const { stock, ...rest } = values;
@@ -231,6 +233,7 @@ export const adminRouter = router({
         visibility: z.enum(["public", "hidden", "internal"]).optional(),
         featured: z.boolean().optional(),
         comingSoon: z.boolean().optional(),
+        boxOnly: z.boolean().optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -999,6 +1002,7 @@ export const adminRouter = router({
         boost: p.boost,
         featured: p.featured,
         comingSoon: p.comingSoon,
+        boxOnly: p.boxOnly,
         launchAt: p.launchAt,
         photos: p.images,
         contents: comps.filter((c) => c.bundleId === p.id).map((c) => ({ sku: skuOf.get(c.productId) ?? "?", qty: c.qty })),

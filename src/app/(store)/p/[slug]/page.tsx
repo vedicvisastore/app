@@ -66,17 +66,23 @@ export default async function ProductPage({ params }: { params: Params }) {
 
         <div className="md:sticky md:top-28 md:self-start">
           <div className="flex flex-wrap gap-2">
+            {p.boxOnly && <Badge tone="mor">{c.boxOnlyTag}</Badge>}
             {p.upcoming && <Badge tone="haldi">{launchLabel(p.launchAt)}</Badge>}
-            {p.saleLabel && !p.upcoming && <Badge tone="gulal">{p.saleLabel}</Badge>}
+            {p.saleLabel && !p.upcoming && !p.boxOnly && <Badge tone="gulal">{p.saleLabel}</Badge>}
           </div>
           <h1 className="mt-3 text-[length:var(--text-display-s)]">{p.name}</h1>
           {p.tagline && <p className="mt-2 text-lg text-ink-soft">{p.tagline}</p>}
-          <div className="mt-5">
-            <Price price={p.price} mrp={p.mrp} size="lg" />
-            {saving > 0 && <p className="mt-1 text-sm font-normal text-mor">Worth {inr(p.worth)} if bought separately. You save {inr(saving)}.</p>}
-          </div>
-
-          <BuyBox productId={p.id} available={p.available} name={p.name} upcoming={p.upcoming ? launchLabel(p.launchAt) : null} instagram={socialUrl("instagram", settings.instagram)} />
+          {p.boxOnly ? (
+            <BoxOnly boxes={p.partOf} title={c.boxOnlyTitle} body={p.partOf.length ? c.boxOnlyBody : c.boxOnlyNone} cta={c.viewBox} />
+          ) : (
+            <>
+              <div className="mt-5">
+                <Price price={p.price} mrp={p.mrp} size="lg" />
+                {saving > 0 && <p className="mt-1 text-sm font-normal text-mor">Worth {inr(p.worth)} if bought separately. You save {inr(saving)}.</p>}
+              </div>
+              <BuyBox productId={p.id} available={p.available} name={p.name} upcoming={p.upcoming ? launchLabel(p.launchAt) : null} instagram={socialUrl("instagram", settings.instagram)} />
+            </>
+          )}
 
           <div className="mt-6 space-y-3 rounded-2xl border border-line p-4">
             <PincodeCheck daysMin={settings.deliveryDaysMin} daysMax={settings.deliveryDaysMax} />
@@ -99,7 +105,7 @@ export default async function ProductPage({ params }: { params: Params }) {
             </div>
           )}
 
-          {p.partOf.length > 0 && (
+          {p.partOf.length > 0 && !p.boxOnly && (
             <p className="mt-6 text-sm text-ink-soft">
               Also included in{" "}
               {p.partOf.map((b, i) => (
@@ -156,5 +162,33 @@ export default async function ProductPage({ params }: { params: Params }) {
         </section>
       )}
     </>
+  );
+}
+
+/** Items that only come inside boxes: no price or cart buttons, just the boxes that have them. */
+function BoxOnly({ boxes, title, body, cta }: { boxes: { slug: string; name: string; image: string | null; price: number }[]; title: string; body: string; cta: string }) {
+  return (
+    <div className="mt-6 rounded-[var(--radius-card)] bg-sky/60 p-5">
+      <p className="font-display text-2xl">{title}</p>
+      <p className="mt-1 text-ink-soft">{body}</p>
+      {boxes.length > 0 && (
+        <ul className="mt-4 space-y-2">
+          {boxes.map((b, i) => (
+            <li key={b.slug}>
+              <Link href={`/p/${b.slug}`} className="flex items-center gap-3 rounded-2xl bg-paper p-2.5 pr-4 transition-colors hover:bg-paper-2">
+                <span className="size-14 shrink-0 overflow-hidden rounded-xl bg-paper-2">
+                  {b.image ? <Media src={b.image} alt="" className="h-full w-full object-cover" /> : <ProductArt name={b.name} seed={i + 1} />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-bold">{b.name}</span>
+                  <span className="text-sm text-ink-soft">{inr(b.price)}</span>
+                </span>
+                <span className="shrink-0 text-sm font-bold text-royal">{cta} →</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

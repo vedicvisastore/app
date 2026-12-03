@@ -115,7 +115,7 @@ export const catalogRouter = router({
   deals: publicProcedure.query(async ({ ctx }) => {
     const [all, discs] = await Promise.all([listStoreProducts(ctx.db), liveDiscounts(ctx.db)]);
     const products = all
-      .filter((p) => p.mrp && p.mrp > p.price && !p.upcoming)
+      .filter((p) => p.mrp && p.mrp > p.price && !p.upcoming && !p.boxOnly)
       .sort((a, b) => (b.mrp! - b.price) / b.mrp! - (a.mrp! - a.price) / a.mrp!); // biggest % off first
     const offers = discs
       .filter((d) => d.kind === "auto_cart")

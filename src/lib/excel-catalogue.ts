@@ -25,6 +25,7 @@ export type CatalogueData = {
     boost: number;
     featured: boolean;
     comingSoon: boolean;
+    boxOnly: boolean;
     launchAt: Date | string | null;
     photos: string[];
     contents: { sku: string; qty: number }[];
@@ -79,6 +80,7 @@ export async function buildCatalogueWorkbook(data: CatalogueData): Promise<Blob>
         boost: p.boost,
         featured: p.featured ? "Yes" : "No",
         comingSoon: p.comingSoon ? "Yes" : "No",
+        boxOnly: p.boxOnly ? "Yes" : "No",
         launchAt: istText(p.launchAt),
         photos: p.photos.join("\n"),
         contents: p.contents.map((c) => `${c.sku} x ${c.qty}`).join("\n"),

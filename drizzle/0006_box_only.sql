@@ -1,0 +1,1 @@
+ALTER TABLE "products" ADD COLUMN "box_only" boolean DEFAULT false NOT NULL;

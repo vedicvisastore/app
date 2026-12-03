@@ -57,6 +57,8 @@ export const products = pgTable(
     featured: boolean("featured").notNull().default(false),
     /** Shown in the store with a "Launching soon" tag; can't be bought until it launches. */
     comingSoon: boolean("coming_soon").notNull().default(false),
+    /** Single item that only comes inside boxes/sets: its page can be viewed, but it can't be bought on its own. */
+    boxOnly: boolean("box_only").notNull().default(false),
     /** Optional launch moment: after it passes, the product goes on sale by itself. */
     launchAt: timestamp("launch_at", { withTimezone: true }),
     viewCount: integer("view_count").notNull().default(0),

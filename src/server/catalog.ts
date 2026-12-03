@@ -118,6 +118,8 @@ export type CardProduct = {
   pinned: boolean;
   featured: boolean;
   upcoming: boolean;
+  /** Only comes inside boxes/sets: no add to cart. */
+  boxOnly: boolean;
   launchAt: Date | null;
   score: number;
   createdAt: Date;
@@ -145,7 +147,7 @@ async function scores(db: DB) {
  */
 export async function listStoreProducts(db: DB): Promise<CardProduct[]> {
   const r = await sharedCached(
-    "store-products",
+    "store-products:v2", // v2: cards carry boxOnly
     {
       memoryMs: 20_000,
       ttl: (r) => secondsUntilNext([r.nextChange, ...r.list.filter((p) => p.upcoming).map((p) => p.launchAt)]),
@@ -207,6 +209,7 @@ async function loadStoreProducts(db: DB): Promise<CardProduct[]> {
       pinned: p.pinRank != null,
       featured: p.featured,
       upcoming: isUpcoming(p),
+      boxOnly: p.kind === "single" && p.boxOnly,
       launchAt: p.launchAt,
       score: (sc.get(p.id) ?? 0) + p.boost,
       createdAt: p.createdAt,
@@ -252,7 +255,7 @@ export function filterProducts(all: CardProduct[], f: ShopQuery) {
   else if (f.group) list = list.filter((p) => p.bundleGroup && groupSlug(p.bundleGroup) === f.group);
   // Forgiving search (typos, half words, spelling variants); results come best match first.
   if (f.q?.trim()) list = searchProducts(f.q, list);
-  if (f.inStock) list = list.filter((p) => p.available !== 0 && !p.upcoming);
+  if (f.inStock) list = list.filter((p) => p.available !== 0 && !p.upcoming && !p.boxOnly);
   if (f.q?.trim() && (!f.sort || f.sort === "trending")) return list;
   if (f.sort === "price-asc") list = [...list].sort((a, b) => a.price - b.price);
   if (f.sort === "price-desc") list = [...list].sort((a, b) => b.price - a.price);
@@ -263,7 +266,7 @@ export function filterProducts(all: CardProduct[], f: ShopQuery) {
 /** Product page data: cached like the catalogue (per product), so a popular page doesn't mean repeated queries. */
 export async function productDetail(db: DB, slug: string, countView = true) {
   const p = await sharedCached(
-    `product:${slug}`,
+    `product:v2:${slug}`, // v2: boxOnly + box prices
     {
       memoryMs: 20_000,
       ttl: (d) => (d ? secondsUntilNext([d.nextChange, d.upcoming ? d.launchAt : null]) : 900),
@@ -317,10 +320,11 @@ async function loadProductDetail(db: DB, slug: string) {
   const partOf =
     p.kind === "single"
       ? await db
-          .select({ slug: products.slug, name: products.name })
+          .select({ id: products.id, slug: products.slug, name: products.name, price: products.price, mrp: products.mrp, categoryId: products.categoryId, image: sql<string | null>`${products.images}->>0` })
           .from(bundleItems)
           .innerJoin(products, eq(products.id, bundleItems.bundleId))
           .where(and(eq(bundleItems.productId, p.id), eq(products.visibility, "public")))
+          .then((rows) => rows.map((b) => ({ slug: b.slug, name: b.name, image: b.image, price: effectivePrice(b, sales).price })))
       : [];
   return {
     id: p.id,
@@ -341,6 +345,7 @@ async function loadProductDetail(db: DB, slug: string) {
     worth: visible.reduce((s, c) => s + c.price * c.qty, 0),
     partOf,
     upcoming: isUpcoming(p),
+    boxOnly: p.kind === "single" && p.boxOnly,
     launchAt: p.launchAt,
     nextChange: info.nextChange,
   };

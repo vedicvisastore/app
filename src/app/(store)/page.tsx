@@ -24,7 +24,8 @@ export default async function Home() {
   const boxes = all.filter((p) => p.bundleGroup === "Bhakti Boxes");
   const japa = all.filter((p) => p.bundleGroup === "Japa Sets");
   const shringar = all.filter((p) => p.bundleGroup === "Shringar Kits");
-  const singles = all.filter((p) => p.kind === "single");
+  // Items that only come inside boxes aren't pushed on the home page (they can't be added to the cart).
+  const singles = all.filter((p) => p.kind === "single" && !p.boxOnly);
   const anyTrending = singles.some((p) => p.trending);
   const rank = (slug: string | null) => {
     const i = ESSENTIAL_ORDER.indexOf(slug ?? "");
@@ -33,10 +34,10 @@ export default async function Home() {
   const essentials = [...singles].sort((a, b) => Number(b.trending) - Number(a.trending) || b.score - a.score || Number(b.pinned) - Number(a.pinned) || rank(a.categorySlug) - rank(b.categorySlug)).slice(0, 8);
 
   // First glance under the hero: bestsellers, offers and new arrivals (boxes and items together).
-  const buyable = all.filter((p) => !p.upcoming && p.available !== 0);
+  const buyable = all.filter((p) => !p.upcoming && !p.boxOnly && p.available !== 0);
   const best = [...buyable].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.score - a.score || Number(b.trending) - Number(a.trending) || Number(!!b.image) - Number(!!a.image)).slice(0, 10);
   const onOffer = deals.products.filter((p) => p.available !== 0).slice(0, 10);
-  const fresh = [...all].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 10);
+  const fresh = all.filter((p) => !p.boxOnly).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 10);
   const bestPct = onOffer.reduce((m, p) => Math.max(m, p.mrp ? Math.round(((p.mrp - p.price) / p.mrp) * 100) : 0), 0);
   const offerChips = [
     ...deals.offers.map((o) => ({
@@ -50,7 +51,7 @@ export default async function Home() {
     ...(settings.freeShippingThreshold > 0 ? [{ kind: "shipping" as const, text: `Free shipping above ${inr(settings.freeShippingThreshold)}` }] : []),
   ];
   // Banner: the admin's slides (Admin → Home banner), or automatic ones when none are set up.
-  const bp = (p: (typeof all)[number]): BannerProduct => ({ id: p.id, name: p.name, slug: p.slug, image: p.image, price: p.price, mrp: p.mrp, soldOut: p.available === 0, launch: p.upcoming ? launchLabel(p.launchAt) : null });
+  const bp = (p: (typeof all)[number]): BannerProduct => ({ id: p.id, name: p.name, slug: p.slug, image: p.image, price: p.price, mrp: p.mrp, soldOut: p.available === 0, launch: p.boxOnly ? content.product.boxOnlyTag : p.upcoming ? launchLabel(p.launchAt) : null });
   const byId = new Map(all.map((p) => [p.id, p]));
   const slideSetup = settings.heroSlides.length ? settings.heroSlides.filter((s) => !s.hidden) : automaticHeroSlides(all, c, content.nav.boxes);
   const bannerSlides: BannerSlide[] = slideSetup.flatMap((s) => {

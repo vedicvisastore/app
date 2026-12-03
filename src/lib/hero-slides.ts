@@ -42,6 +42,7 @@ type CatalogItem = {
   pinned: boolean;
   score: number;
   upcoming: boolean;
+  boxOnly?: boolean;
   available: number | null;
 };
 
@@ -68,7 +69,7 @@ export function automaticHeroSlides(all: CatalogItem[], c: HomeCopy, boxesLabel:
     [...list].sort((a, b) => Number(!!b.image) - Number(!!a.image) || Number(b.pinned) - Number(a.pinned) || b.score - a.score);
   const boxes = all.filter((p) => p.bundleGroup === "Bhakti Boxes");
   const signature = photoFirst(boxes.filter((b) => b.featured))[0] ?? photoFirst(boxes)[0];
-  const buyable = (p: CatalogItem) => !p.upcoming && p.available !== 0;
+  const buyable = (p: CatalogItem) => !p.upcoming && !p.boxOnly && p.available !== 0;
   const items = photoFirst(all.filter((p) => p.kind === "single" && buyable(p))).slice(0, 3);
   const japa = photoFirst(all.filter((p) => p.bundleGroup === "Japa Sets" && buyable(p)));
   const shringar = photoFirst(all.filter((p) => p.bundleGroup === "Shringar Kits" && buyable(p)));

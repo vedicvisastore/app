@@ -38,6 +38,8 @@ const ALSO = anyOf("Any", [
   { value: "pinned", label: "Pinned to top" },
   { value: "sale", label: "On sale (MRP shown)" },
   { value: "soon", label: "Launching soon" },
+  { value: "boxonly", label: "Only in boxes (not sold alone)" },
+  { value: "alone", label: "Sold on its own" },
   { value: "nophoto", label: "No photo yet" },
 ]);
 const SORTS = [
@@ -96,7 +98,7 @@ function Products() {
       return f("margin") === "under40" ? m < 40 : f("margin") === "40to60" ? m >= 40 && m <= 60 : f("margin") === "over60" ? m > 60 : true;
     })
     .filter((p) => (f("boxes") === "in" ? p.inBundles.length > 0 : f("boxes") === "out" ? p.inBundles.length === 0 : true))
-    .filter((p) => (f("also") === "pinned" ? p.pinRank != null : f("also") === "sale" ? p.mrp != null && p.mrp > p.price : f("also") === "soon" ? p.comingSoon : f("also") === "nophoto" ? p.images.length === 0 : true))
+    .filter((p) => (f("also") === "pinned" ? p.pinRank != null : f("also") === "sale" ? p.mrp != null && p.mrp > p.price : f("also") === "soon" ? p.comingSoon : f("also") === "boxonly" ? p.boxOnly : f("also") === "alone" ? !p.boxOnly : f("also") === "nophoto" ? p.images.length === 0 : true))
     .filter((p) => (min == null || p.price >= min) && (max == null || p.price <= max));
   const sorter = sorts[f("sort")];
   if (sorter) list.sort(sorter);
@@ -172,7 +174,7 @@ function Products() {
                         <div className="min-w-0">
                           <Link href={`/admin/products/${p.id}`} className="font-bold hover:text-royal">{adminLabel(p)}</Link>
                           {p.adminName && <p className="text-xs text-ink-soft">Customers see: {p.name}</p>}
-                          <p className="text-xs text-ink-mute">{p.comingSoon && <span className="mr-1.5 rounded-full bg-gold-soft px-1.5 py-0.5 font-bold text-gold-ink">Launching soon</span>}{p.sku}{p.inBundles.length > 0 && `, in ${p.inBundles.length} ${p.inBundles.length === 1 ? "box" : "boxes"}`}</p>
+                          <p className="text-xs text-ink-mute">{p.comingSoon && <span className="mr-1.5 rounded-full bg-gold-soft px-1.5 py-0.5 font-bold text-gold-ink">Launching soon</span>}{p.boxOnly && <span className="mr-1.5 rounded-full bg-mor-soft px-1.5 py-0.5 font-bold text-mor">Only in boxes</span>}{p.sku}{p.inBundles.length > 0 && `, in ${p.inBundles.length} ${p.inBundles.length === 1 ? "box" : "boxes"}`}</p>
                         </div>
                       </div>
                     </td>
