@@ -109,13 +109,26 @@ export async function buildLabelsPdf(labels: LabelData[], from: Business, layout
     y += pinH + 4;
     rule(y);
 
-    // Tracking (India Post number when known; else space for the booking sticker)
+    // FROM block is laid out first (anchored to the bottom) so the order section can use exactly the space left.
+    const fromLines = (from.address ?? "").split("\n").map((s) => s.trim()).filter(Boolean);
+    const addrText = (fromLines.length
+      ? (doc.setFont(PDF_FONT, "normal").setFontSize(10).splitTextToSize(t(`Address - ${fromLines.join(", ")}`), inner - 2) as string[])
+      : ["Add the return address in Admin → Settings"]
+    ).slice(0, 3);
+    const phoneLine = from.phone ? t(`Phone - ${from.phone}`) : "";
+    const fromH = 14 + addrText.length * 4.3 + (phoneLine ? 4.6 : 0);
+    const fy = H - M - fromH;
+
+    // Tracking (India Post number when known; else space for the booking sticker).
+    // UPU S10: Code 128 with bars at least 9 mm tall when printed (12.5 mm recommended), so small A4 spots get
+    // taller bars (10 mm printed at least).
     y += 3;
     if (l.trackingNumber) {
-      barcode(doc, l.trackingNumber, W / 2, y, inner - 4, 13, dot);
+      const bh = Math.max(13, 10 / s);
+      barcode(doc, l.trackingNumber, W / 2, y, inner - 4, bh, dot);
       font(10, "bold");
-      doc.text(l.trackingNumber.split("").join(" "), W / 2, y + 17.5, { align: "center" });
-      y += 21;
+      doc.text(l.trackingNumber.split("").join(" "), W / 2, y + bh + 4.5, { align: "center" });
+      y += bh + 8;
     } else {
       doc.setLineDashPattern([1.2, 1.2], 0).setLineWidth(0.3).rect(M + 1, y, inner - 2, 18);
       doc.setLineDashPattern([], 0);
@@ -125,34 +138,47 @@ export async function buildLabelsPdf(labels: LabelData[], from: Business, layout
     }
     rule(y, 0.3);
 
-    // Order barcode + summary
-    y += 3;
-    barcode(doc, l.number, W / 2, y, inner - 20, 10, dot);
-    y += 14;
-    font(9.5, "bold");
-    doc.text(`Order ${l.number}`, W / 2, y, { align: "center" });
-    y += 4.4;
-    font(8);
-    doc.text(`${l.units} item${l.units === 1 ? "" : "s"}  ·  ${formatDate(l.placedAt)}`, W / 2, y, { align: "center" });
-    y += 4.2;
-    const contents = doc.splitTextToSize(t(l.contents), inner - 2) as string[];
-    const c = contents.slice(0, 2);
-    if (contents.length > 2) c[1] = `${c[1].replace(/\s*\S*$/, "")}…`;
-    doc.text(c, W / 2, y, { align: "center" });
-    y += c.length * 3.4 + 1.5;
+    // Order barcode + summary (our own, for packing): full when there's room, else one line, else left out.
+    const room = fy - y - 2;
+    const summary = `Order ${l.number}  ·  ${l.units} item${l.units === 1 ? "" : "s"}`;
+    if (room >= 24) {
+      const contents = doc.setFont(PDF_FONT, "normal").setFontSize(8).splitTextToSize(t(l.contents), inner - 2) as string[];
+      const c = contents.slice(0, room >= 31 ? 2 : room >= 27.5 ? 1 : 0);
+      if (c.length && contents.length > c.length) c[c.length - 1] = `${c[c.length - 1].replace(/\s*\S*$/, "")}…`;
+      const barH = Math.min(10, room - 17 - c.length * 3.4);
+      y += 3;
+      barcode(doc, l.number, W / 2, y, inner - 20, barH, dot);
+      y += barH + 4;
+      font(9.5, "bold");
+      doc.text(`Order ${l.number}`, W / 2, y, { align: "center" });
+      y += 4.4;
+      font(8);
+      doc.text(`${l.units} item${l.units === 1 ? "" : "s"}  ·  ${formatDate(l.placedAt)}`, W / 2, y, { align: "center" });
+      y += 4.2;
+      if (c.length) doc.text(c, W / 2, y, { align: "center" });
+    } else if (room >= 14) {
+      const barH = Math.min(10, room - 10);
+      y += 2.5;
+      barcode(doc, l.number, W / 2, y, inner - 20, barH, dot);
+      font(9, "bold");
+      doc.text(t(summary), W / 2, y + barH + 4.2, { align: "center" });
+    } else if (room >= 6) {
+      font(9, "bold");
+      doc.text(t(summary), W / 2, y + (room + 3) / 2, { align: "center" });
+    }
 
-    // FROM (return address) at the bottom
-    const fromLines = (from.address ?? "").split("\n").map((s) => s.trim()).filter(Boolean);
-    const fromText = doc.setFontSize(8.5).splitTextToSize(t([...fromLines, from.phone ? `Phone ${from.phone}` : ""].filter(Boolean).join(", ")), inner - 2) as string[];
-    const fromH = 9 + Math.min(fromText.length, 4) * 3.6;
-    const fy = H - M - fromH;
+    // FROM (return address) at the bottom, large enough to read at a glance
     rule(fy, 0.3);
     font(7.5, "bold");
     doc.text("FROM (IF UNDELIVERED, PLEASE RETURN TO)", M + 1, fy + 4);
-    font(9.5, "bold");
-    doc.text(t(from.name), M + 1, fy + 8.5);
-    font(8.5);
-    doc.text(fromLines.length ? fromText.slice(0, 4) : ["Add the return address in Admin → Settings"], M + 1, fy + 12.3);
+    font(11, "bold");
+    doc.text(t(from.name), M + 1, fy + 9.5);
+    font(10);
+    doc.text(addrText, M + 1, fy + 14.3);
+    if (phoneLine) {
+      font(10, "bold");
+      doc.text(phoneLine, M + 1, fy + 14.3 + addrText.length * 4.3 + 0.3);
+    }
   };
 
   labels.forEach((l, i) => {

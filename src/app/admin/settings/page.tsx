@@ -70,7 +70,7 @@ export default function SettingsPage() {
           <Card className="space-y-4 p-5">
             <div>
               <h2 className="font-sans text-lg font-bold">Invoices and Shipping Labels</h2>
-              <p className="mt-1 text-sm text-ink-soft">Printed at the top of every invoice and as the sender on shipping labels. Support email and phone above are printed too.</p>
+              <p className="mt-1 text-sm text-ink-soft">Printed at the top of every invoice and as the sender on shipping labels. The support email above is printed too.</p>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Seller name" hint="As on invoices and the label's return address. Until the business is registered, use your own name, e.g. Paawan Sharma (VedicVisa)."><input value={s.businessName} onChange={(e) => setS({ ...s, businessName: e.target.value })} className="field" placeholder="Paawan Sharma (VedicVisa)" /></Field>
@@ -78,6 +78,9 @@ export default function SettingsPage() {
                 <input value={s.gstin} onChange={(e) => setS({ ...s, gstin: e.target.value.toUpperCase() })} className="field font-mono" maxLength={15} placeholder="07ABCDE1234F1Z5" />
               </Field>
             </div>
+            <Field label="Sender phone" hint="Printed on invoices and shipping labels. India Post asks for the sender's mobile number.">
+              <input value={s.businessPhone} onChange={(e) => setS({ ...s, businessPhone: e.target.value })} className="field" inputMode="tel" maxLength={20} placeholder="+91 9468911388" />
+            </Field>
             <Field label="Return address" hint="Where undelivered parcels come back to. Put each line on its own line, with the pincode.">
               <textarea value={s.businessAddress} onChange={(e) => setS({ ...s, businessAddress: e.target.value })} className="field min-h-24" rows={4} placeholder={"Shop 12, Gali No. 4, Laxmi Nagar\nNew Delhi, Delhi 110092"} />
             </Field>

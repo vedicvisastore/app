@@ -941,6 +941,7 @@ export const adminRouter = router({
         youtube: z.string().max(200),
         businessName: z.string().trim().max(120).optional(),
         businessAddress: z.string().trim().max(400).optional(),
+        businessPhone: z.string().trim().max(20).optional(),
         gstin: z
           .string()
           .trim()

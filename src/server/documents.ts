@@ -10,7 +10,7 @@ type Order = typeof orders.$inferSelect;
 
 export async function businessInfo(db: DB): Promise<Business> {
   const s = await getSettings(db);
-  return { brand: "VedicVisa", name: s.businessName?.trim() || DEFAULT_SETTINGS.businessName, address: s.businessAddress?.trim() || DEFAULT_SETTINGS.businessAddress, email: s.supportEmail ?? "", phone: s.supportPhone ?? "", gstin: s.gstin ?? "" };
+  return { brand: "VedicVisa", name: s.businessName?.trim() || DEFAULT_SETTINGS.businessName, address: s.businessAddress?.trim() || DEFAULT_SETTINGS.businessAddress, email: s.supportEmail ?? "", phone: s.businessPhone?.trim() || s.supportPhone || "", gstin: s.gstin ?? "" };
 }
 
 export async function invoiceData(db: DB, o: Order): Promise<InvoiceData> {

@@ -35,6 +35,8 @@ export type StoreSettings = {
   businessAddress: string;
   /** GST number; when set, invoices show it. Empty = not registered. */
   gstin: string;
+  /** Sender phone on invoices and shipping labels (India Post wants the sender's mobile). Empty = support phone. */
+  businessPhone: string;
 };
 
 export const DEFAULT_SETTINGS: StoreSettings = {
@@ -55,6 +57,7 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   businessName: "Paawan Sharma (VedicVisa)",
   businessAddress: "E-127, Shastri Nagar\nAjmer, Rajasthan - 305001",
   gstin: "",
+  businessPhone: "+91 9468911388",
 };
 
 /** Accepts a handle (@vedicvisa) or a full URL and returns a safe https link, or null. */
