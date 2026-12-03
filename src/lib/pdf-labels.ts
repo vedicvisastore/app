@@ -67,7 +67,7 @@ export async function buildLabelsPdf(labels: LabelData[], from: Business, layout
 
     // Header: store name, carrier + PREPAID
     font(17, "bold");
-    doc.text(t(from.name), M + 1, M + 7.5);
+    doc.text(t(from.brand || "VedicVisa"), M + 1, M + 7.5);
     font(12, "bold");
     doc.text(t(l.carrier || "India Post"), W - M, M + 5, { align: "right" });
     font(10, "bold");

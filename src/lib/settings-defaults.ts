@@ -52,7 +52,7 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   youtube: "https://www.youtube.com/@vedicvisa",
   heroSlides: [],
   menuCategories: [],
-  businessName: "VedicVisa",
+  businessName: "Paawan Sharma (VedicVisa)",
   businessAddress: "E-127, Shastri Nagar\nAjmer, Rajasthan - 305001",
   gstin: "",
 };

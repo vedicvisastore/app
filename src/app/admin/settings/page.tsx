@@ -73,7 +73,7 @@ export default function SettingsPage() {
               <p className="mt-1 text-sm text-ink-soft">Printed at the top of every invoice and as the sender on shipping labels. Support email and phone above are printed too.</p>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Business name"><input value={s.businessName} onChange={(e) => setS({ ...s, businessName: e.target.value })} className="field" placeholder="VedicVisa" /></Field>
+              <Field label="Seller name" hint="As on invoices and the label's return address. Until the business is registered, use your own name, e.g. Paawan Sharma (VedicVisa)."><input value={s.businessName} onChange={(e) => setS({ ...s, businessName: e.target.value })} className="field" placeholder="Paawan Sharma (VedicVisa)" /></Field>
               <Field label="GST number" hint="Leave empty if you're not registered. With it, invoices say “Tax Invoice”.">
                 <input value={s.gstin} onChange={(e) => setS({ ...s, gstin: e.target.value.toUpperCase() })} className="field font-mono" maxLength={15} placeholder="07ABCDE1234F1Z5" />
               </Field>

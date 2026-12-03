@@ -133,7 +133,7 @@ export async function buildInvoicePdf(d: InvoiceData): Promise<Blob> {
     doc.setPage(p);
     doc.setDrawColor(...LINE).setLineWidth(0.3).line(M, H - 18, right, H - 18);
     font(8, "normal", SOFT);
-    doc.text(t(`Thank you for shopping with ${b.name}. This is a computer-generated invoice and needs no signature.`), M, H - 13);
+    doc.text(t(`Thank you for shopping with ${b.brand || "VedicVisa"}. This is a computer-generated invoice and needs no signature.`), M, H - 13);
     const help = [b.email, b.phone].filter(Boolean).join("  ·  ");
     if (help) doc.text(t(`Questions: ${help}`), M, H - 9);
     if (pages > 1) doc.text(`Page ${p} of ${pages}`, right, H - 9, { align: "right" });

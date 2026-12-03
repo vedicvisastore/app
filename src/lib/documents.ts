@@ -5,6 +5,9 @@
 import type { AddressSnapshot, DiscountLine } from "@/db/schema";
 
 export type Business = {
+  /** Store brand, shown big on labels and in the invoice thank-you line. */
+  brand: string;
+  /** Seller as on the invoice and the label's return address, e.g. "Paawan Sharma (VedicVisa)". */
   name: string;
   /** Several lines. */
   address: string;
