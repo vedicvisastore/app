@@ -99,7 +99,11 @@
 .home-japa-action > span { text-decoration: underline; text-underline-offset: 4px; }
 .home-japa-action svg, .home-story-caption svg { flex-shrink: 0; transition: transform var(--dur-short) var(--ease-out); }
 .home-japa:hover svg, .home-story-link:hover svg { transform: translate(2px, -2px); }
-.home-boxes { padding-top: var(--home-section-space); }
+/* Light pastel band so the boxes read as their own section. :where() keeps it overridable from the visual editor. */
+:where(.home-boxes) {
+  padding-block: var(--home-section-space);
+  background: linear-gradient(135deg, color-mix(in oklab, var(--color-gulal) 13%, var(--color-paper)) 0%, color-mix(in oklab, var(--color-gold) 18%, var(--color-paper)) 55%, color-mix(in oklab, var(--color-peacock) 11%, var(--color-paper)) 100%);
+}
 .home-section-heading h2 { max-width: 22ch; }
 .home-section-heading > p { max-width: 36ch; line-height: 1.7; }
 .home-box-rail { margin-top: var(--space-xl); }
