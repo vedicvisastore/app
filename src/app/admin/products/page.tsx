@@ -5,19 +5,15 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ButtonLink, Media, ProductArt, Spinner , PageLoader } from "@/components/ui";
 import { Select } from "@/components/select";
-import type { Visibility } from "@/db/schema";
+import { fromShelf, SHELF_LABEL, type Shelf, shelfOf } from "@/lib/shelf";
 import { useTRPC } from "@/lib/trpc/client";
 import { adminLabel, cn, inr } from "@/lib/utils";
 import { anyOf, FilterBar, type FilterDef, paise, useUrlSearch, useUrlState } from "../_filters";
 import { Card, ConfirmButton, NumberCell, PageHeader, Pagination, Tabs, td, th, usePaged, useToast } from "../_ui";
 
-type Tab = "all" | "public" | "hidden" | "internal" | "pinned";
+type Tab = "all" | Shelf | "pinned";
 
-const VIS_OPTIONS: { value: Visibility; label: string }[] = [
-  { value: "public", label: "In store" },
-  { value: "hidden", label: "Hidden" },
-  { value: "internal", label: "Packing / internal" },
-];
+const VIS_OPTIONS: { value: Shelf; label: string }[] = (["public", "boxonly", "hidden", "internal"] as const).map((v) => ({ value: v, label: v === "internal" ? "Packing & delivery" : SHELF_LABEL[v] }));
 
 const STOCK = anyOf("Any", [
   { value: "out", label: "Out of stock" },
@@ -38,8 +34,6 @@ const ALSO = anyOf("Any", [
   { value: "pinned", label: "Pinned to top" },
   { value: "sale", label: "On sale (MRP shown)" },
   { value: "soon", label: "Launching soon" },
-  { value: "boxonly", label: "Only in boxes (not sold alone)" },
-  { value: "alone", label: "Sold on its own" },
   { value: "nophoto", label: "No photo yet" },
 ]);
 const SORTS = [
@@ -66,7 +60,7 @@ function Products() {
   const all = data ?? [];
   const f = (k: string) => url.get(k);
   // Tabs and the Visibility filter are the same setting ("vis" in the address), so they always agree.
-  const vis = VIS_OPTIONS.some((o) => o.value === f("vis")) ? (f("vis") as Visibility) : null;
+  const vis = VIS_OPTIONS.some((o) => o.value === f("vis")) ? (f("vis") as Shelf) : null;
   const tab: Tab = vis ?? (f("also") === "pinned" ? "pinned" : "all");
   const setTab = (t: Tab) => url.set({ vis: t === "all" || t === "pinned" ? null : t, also: t === "pinned" ? "pinned" : f("also") === "pinned" ? null : f("also") || null });
   const marginOf = (p: { price: number; cost: number }) => (p.price ? ((p.price - p.cost) / p.price) * 100 : 0);
@@ -81,7 +75,7 @@ function Products() {
     new: (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
   };
   const list = all
-    .filter((p) => !vis || p.visibility === vis)
+    .filter((p) => !vis || shelfOf(p) === vis)
     .filter((p) => !q || `${p.name} ${p.adminName ?? ""} ${p.sku} ${p.categoryName ?? ""}`.toLowerCase().includes(q.trim().toLowerCase()))
     .filter((p) => !f("cat") || (f("cat") === "none" ? !p.categoryName : p.categoryName === f("cat")))
     .filter((p) => {
@@ -98,12 +92,12 @@ function Products() {
       return f("margin") === "under40" ? m < 40 : f("margin") === "40to60" ? m >= 40 && m <= 60 : f("margin") === "over60" ? m > 60 : true;
     })
     .filter((p) => (f("boxes") === "in" ? p.inBundles.length > 0 : f("boxes") === "out" ? p.inBundles.length === 0 : true))
-    .filter((p) => (f("also") === "pinned" ? p.pinRank != null : f("also") === "sale" ? p.mrp != null && p.mrp > p.price : f("also") === "soon" ? p.comingSoon : f("also") === "boxonly" ? p.boxOnly : f("also") === "alone" ? !p.boxOnly : f("also") === "nophoto" ? p.images.length === 0 : true))
+    .filter((p) => (f("also") === "pinned" ? p.pinRank != null : f("also") === "sale" ? p.mrp != null && p.mrp > p.price : f("also") === "soon" ? p.comingSoon : f("also") === "nophoto" ? p.images.length === 0 : true))
     .filter((p) => (min == null || p.price >= min) && (max == null || p.price <= max));
   const sorter = sorts[f("sort")];
   if (sorter) list.sort(sorter);
   const paged = usePaged(list, `${q}|${url.key}`);
-  const count = (t: Tab) => all.filter((p) => (t === "pinned" ? p.pinRank != null : p.visibility === t)).length;
+  const count = (t: Tab) => all.filter((p) => (t === "pinned" ? p.pinRank != null : shelfOf(p) === t)).length;
   const cats = [...new Set(all.map((p) => p.categoryName).filter((c): c is string => !!c))].sort();
   const defs: FilterDef[] = [
     { key: "vis", label: "Visibility", kind: "select", options: anyOf("Any", VIS_OPTIONS.map((o) => ({ value: o.value, label: o.value === "internal" ? "Packing & delivery" : o.label }))) },
@@ -131,6 +125,7 @@ function Products() {
             items={[
               { value: "all", label: "All", count: all.length },
               { value: "public", label: "In store", count: count("public") },
+              { value: "boxonly", label: "Only in boxes", count: count("boxonly") },
               { value: "pinned", label: "Pinned to top", count: count("pinned") },
               { value: "hidden", label: "Hidden", count: count("hidden") },
               { value: "internal", label: "Packing & delivery", count: count("internal") },
@@ -174,7 +169,7 @@ function Products() {
                         <div className="min-w-0">
                           <Link href={`/admin/products/${p.id}`} className="font-bold hover:text-royal">{adminLabel(p)}</Link>
                           {p.adminName && <p className="text-xs text-ink-soft">Customers see: {p.name}</p>}
-                          <p className="text-xs text-ink-mute">{p.comingSoon && <span className="mr-1.5 rounded-full bg-gold-soft px-1.5 py-0.5 font-bold text-gold-ink">Launching soon</span>}{p.boxOnly && <span className="mr-1.5 rounded-full bg-mor-soft px-1.5 py-0.5 font-bold text-mor">Only in boxes</span>}{p.sku}{p.inBundles.length > 0 && `, in ${p.inBundles.length} ${p.inBundles.length === 1 ? "box" : "boxes"}`}</p>
+                          <p className="text-xs text-ink-mute">{p.comingSoon && <span className="mr-1.5 rounded-full bg-gold-soft px-1.5 py-0.5 font-bold text-gold-ink">Launching soon</span>}{p.sku}{p.inBundles.length > 0 && `, in ${p.inBundles.length} ${p.inBundles.length === 1 ? "box" : "boxes"}`}</p>
                         </div>
                       </div>
                     </td>
@@ -198,7 +193,7 @@ function Products() {
                     </td>
                     <td className={td}><NumberCell value={p.boost} width="w-14" onSave={(v) => quick.mutate({ id: p.id, boost: v ?? 0 })} /></td>
                     <td className={td}>
-                      <Select look="compact" aria-label={`Visibility of ${p.name}`} value={p.visibility} onChange={(v: Visibility) => quick.mutate({ id: p.id, visibility: v })} menuMinWidth={180} options={VIS_OPTIONS} />
+                      <Select look="compact" aria-label={`Visibility of ${p.name}`} value={shelfOf(p)} onChange={(v: Shelf) => quick.mutate({ id: p.id, ...fromShelf(v) })} menuMinWidth={180} options={VIS_OPTIONS} />
                     </td>
                     <td className={`${td} text-right whitespace-nowrap`}>
                       <Link href={`/admin/products/${p.id}`} className="mr-3 font-bold text-royal">Edit</Link>

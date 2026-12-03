@@ -5,7 +5,8 @@
  */
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { DB } from "@/db/connect";
-import { bundleItems, categories, products, type Product } from "@/db/schema";
+import { bundleItems, categories, products, type Product, type Visibility } from "@/db/schema";
+import { shelfOf } from "@/lib/shelf";
 import { COLUMNS, VISIBILITY_LABEL, VISIBILITY_VALUE, type ColKey, type RawRow, type SheetName } from "@/lib/catalogue-sheet";
 import { inr, slugify } from "@/lib/utils";
 import { setStock } from "./stock";
@@ -25,7 +26,7 @@ type Patch = Partial<{
   mrp: number | null;
   cost: number;
   stock: number | null;
-  visibility: "public" | "hidden" | "internal";
+  visibility: "public" | "boxonly" | "hidden" | "internal";
   pinRank: number | null;
   boost: number;
   featured: boolean;
@@ -131,12 +132,11 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
     take("mrp", money);
     take("cost", money);
     take("stock", (v) => int(v, 0, 1_000_000));
-    take("visibility", (v) => VISIBILITY_VALUE[v.toLowerCase()] ?? bad(`“${v}” should be In store, Hidden or Packing`));
+    take("visibility", (v) => VISIBILITY_VALUE[v.toLowerCase()] ?? bad(`“${v}” should be In store, Only in boxes, Hidden or Packing`));
     take("pinRank", (v) => int(v, 1, 999));
     take("boost", (v) => int(v, -1000, 1000));
     take("featured", yesno);
     take("comingSoon", yesno);
-    if (r.sheet === "Products") take("boxOnly", yesno);
     take("launchAt", istDate);
     take("photos", (v) => {
       const list = v.split(/[\n|,]+/).map((s) => s.trim()).filter(Boolean);
@@ -160,6 +160,14 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
         }
         return items.length ? items : bad("no items listed");
       });
+    // "Only in boxes" is stored as In store + boxOnly; any other choice on a single clears boxOnly.
+    if (patch.visibility === "boxonly") {
+      if (r.sheet === "Boxes") errors.push("Visibility: a box can't be Only in boxes");
+      else {
+        patch.visibility = "public";
+        patch.boxOnly = true;
+      }
+    } else if (patch.visibility !== undefined && r.sheet === "Products") patch.boxOnly = false;
     // Rename the group key used by the patch
     if ("group" in patch) {
       patch.bundleGroup = (patch as { group?: string | null }).group ?? null;
@@ -186,12 +194,11 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
     if (patch.mrp !== undefined) cmp("MRP", p?.mrp != null ? inr(p.mrp) : "", patch.mrp != null ? inr(patch.mrp) : "");
     if (patch.cost !== undefined) cmp("Cost", p ? inr(p.cost) : "", inr(patch.cost));
     if (patch.stock !== undefined) cmp("Stock", p?.stock != null ? String(p.stock) : p ? "not tracked" : "", patch.stock != null ? String(patch.stock) : "not tracked");
-    if (patch.visibility !== undefined) cmp("Visibility", p ? VISIBILITY_LABEL[p.visibility] : "", VISIBILITY_LABEL[patch.visibility]);
+    if (patch.visibility !== undefined) cmp("Visibility", p ? VISIBILITY_LABEL[shelfOf(p)] : "", VISIBILITY_LABEL[shelfOf({ visibility: patch.visibility as Visibility, boxOnly: !!patch.boxOnly })]);
     if (patch.pinRank !== undefined) cmp("Pin position", p?.pinRank != null ? String(p.pinRank) : "", patch.pinRank != null ? String(patch.pinRank) : "");
     if (patch.boost !== undefined) cmp("Trending boost", p ? String(p.boost) : "", String(patch.boost));
     if (patch.featured !== undefined) cmp("Featured", p ? (p.featured ? "Yes" : "No") : "", patch.featured ? "Yes" : "No");
     if (patch.comingSoon !== undefined) cmp("Launching soon", p ? (p.comingSoon ? "Yes" : "No") : "", patch.comingSoon ? "Yes" : "No");
-    if (patch.boxOnly !== undefined) cmp("Only in boxes", p ? (p.boxOnly ? "Yes" : "No") : "", patch.boxOnly ? "Yes" : "No");
     if (patch.launchAt !== undefined) cmp("Launch date", showDate(p?.launchAt ?? null), showDate(patch.launchAt));
     if (patch.images !== undefined || (patch as { photos?: string[] }).photos !== undefined) {
       patch.images = (patch as { photos?: string[] }).photos ?? patch.images;
@@ -249,7 +256,7 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
       if (patch.price !== undefined) f.price = patch.price;
       if (patch.mrp !== undefined) f.mrp = patch.mrp;
       if (patch.cost !== undefined) f.cost = patch.cost;
-      if (patch.visibility !== undefined) f.visibility = patch.visibility;
+      if (patch.visibility !== undefined) f.visibility = patch.visibility as Visibility;
       if (patch.pinRank !== undefined) f.pinRank = patch.pinRank;
       if (patch.boost !== undefined) f.boost = patch.boost;
       if (patch.featured !== undefined) f.featured = patch.featured;
@@ -265,7 +272,7 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
       const f = await fields(p.patch);
       const [row] = await tx
         .insert(products)
-        .values({ ...f, sku: p.sku, name: p.patch.name!, price: p.patch.price!, slug: uniqueSlug(slugify(p.patch.name!)), kind: p.sheet === "Boxes" ? "bundle" : "single", visibility: p.patch.visibility ?? "hidden", stock: null })
+        .values({ ...f, sku: p.sku, name: p.patch.name!, price: p.patch.price!, slug: uniqueSlug(slugify(p.patch.name!)), kind: p.sheet === "Boxes" ? "bundle" : "single", visibility: (p.patch.visibility as Visibility | undefined) ?? "hidden", stock: null })
         .returning({ id: products.id });
       idBySku.set(p.sku, row.id);
       if (p.patch.cost !== undefined) costChanged.add(row.id);

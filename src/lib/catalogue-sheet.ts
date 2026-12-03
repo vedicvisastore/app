@@ -24,7 +24,6 @@ export type ColKey =
   | "boost"
   | "featured"
   | "comingSoon"
-  | "boxOnly"
   | "launchAt"
   | "photos"
   | "contents";
@@ -48,9 +47,10 @@ export type Column = {
   choices?: string[];
 };
 
-export const VISIBILITY_CHOICES = ["In store", "Hidden", "Packing"];
-export const VISIBILITY_VALUE: Record<string, "public" | "hidden" | "internal"> = { "in store": "public", hidden: "hidden", packing: "internal", public: "public", internal: "internal" };
-export const VISIBILITY_LABEL = { public: "In store", hidden: "Hidden", internal: "Packing" } as const;
+export const VISIBILITY_CHOICES = ["In store", "Only in boxes", "Hidden", "Packing"];
+/** "Only in boxes" = shown in the store but not sold alone (see src/lib/shelf.ts). */
+export const VISIBILITY_VALUE: Record<string, "public" | "boxonly" | "hidden" | "internal"> = { "in store": "public", "only in boxes": "boxonly", hidden: "hidden", packing: "internal", public: "public", internal: "internal" };
+export const VISIBILITY_LABEL = { public: "In store", boxonly: "Only in boxes", hidden: "Hidden", internal: "Packing" } as const;
 
 export const COLUMNS: Column[] = [
   { key: "sku", header: "SKU", sheets: ["Products", "Boxes"], type: "sku", required: "always", width: 22, help: "The product's code. It decides which product the row is: a code already in the store updates that product, a new code creates one. Letters, numbers and dashes.", example: "VV-TULSI-JAP-MALA" },
@@ -64,12 +64,11 @@ export const COLUMNS: Column[] = [
   { key: "mrp", header: "MRP ₹", sheets: ["Products", "Boxes"], type: "money", clearable: true, width: 11, help: "Struck-through price. Shown only when higher than the price. A dash removes it.", example: "650" },
   { key: "cost", header: "Cost ₹", sheets: ["Products", "Boxes"], type: "money", readOnly: ["Boxes"], width: 11, help: "What one unit costs you. For boxes it is worked out from the contents, so it is only shown.", example: "120" },
   { key: "stock", header: "Stock", sheets: ["Products", "Boxes"], type: "int", clearable: true, width: 9, help: "Units in hand. A number sets the count (recorded in the stock ledger). A dash stops tracking stock. Boxes usually leave this empty: they follow their items.", example: "40" },
-  { key: "visibility", header: "Visibility", sheets: ["Products", "Boxes"], type: "choice", choices: VISIBILITY_CHOICES, width: 12, help: "In store, Hidden (not shown) or Packing (packing material, never sold alone). New products default to Hidden.", example: "In store" },
+  { key: "visibility", header: "Visibility", sheets: ["Products", "Boxes"], type: "choice", choices: VISIBILITY_CHOICES, width: 12, help: "In store; Only in boxes (page can be viewed, but it isn't sold on its own; single products only); Hidden (no page); or Packing (packing material and delivery, never shown). New products default to Hidden.", example: "In store" },
   { key: "pinRank", header: "Pin position", sheets: ["Products", "Boxes"], type: "int", clearable: true, width: 11, help: "1 shows first in the shop. A dash unpins.", example: "1" },
   { key: "boost", header: "Trending boost", sheets: ["Products", "Boxes"], type: "int", width: 12, help: "Extra trending points (one sale = 10).", example: "0" },
   { key: "featured", header: "Featured", sheets: ["Products", "Boxes"], type: "yesno", width: 10, help: "Yes or No.", example: "No", choices: ["Yes", "No"] },
   { key: "comingSoon", header: "Launching soon", sheets: ["Products", "Boxes"], type: "yesno", width: 12, help: "Yes shows a Launching soon tag and stops sales until the launch date.", example: "No", choices: ["Yes", "No"] },
-  { key: "boxOnly", header: "Only in boxes", sheets: ["Products"], type: "yesno", width: 12, help: "Yes = comes inside boxes and sets but isn't sold on its own: its page shows the boxes that have it, with no Add to Cart.", example: "No", choices: ["Yes", "No"] },
   { key: "launchAt", header: "Launch date", sheets: ["Products", "Boxes"], type: "date", clearable: true, width: 18, help: "When it goes on sale by itself, India time (2026-12-25 10:00). A dash clears it.", example: "2026-12-25 10:00" },
   { key: "photos", header: "Photos", sheets: ["Products", "Boxes"], type: "photos", width: 40, help: "Photo links, one per line (the first is the cover). If filled, it replaces the photo list. Upload new photos in the product editor and copy their links.", example: "https://media.vedicvisa.com/products/2026/11/abc.jpg" },
   { key: "contents", header: "Contents", sheets: ["Boxes"], type: "contents", width: 40, help: "What goes in the box: one item per line as SKU x quantity. If filled, it replaces the box's contents. Include packing items too, so cost and stock stay right.", example: "VV-TULSI-JAP-MALA x 1\nVV-GOPI-CHANDAN x 2" },

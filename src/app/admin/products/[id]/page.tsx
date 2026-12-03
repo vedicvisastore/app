@@ -9,6 +9,7 @@ import { Select } from "@/components/select";
 import type { ProductKind, Visibility } from "@/db/schema";
 import { useTRPC } from "@/lib/trpc/client";
 import { adminLabel, cn, inr, slugify } from "@/lib/utils";
+import { fromShelf, type Shelf, shelfOf, shelfOptions } from "@/lib/shelf";
 import { Card, ConfirmButton, Field, MoneyInput, PageHeader, Toggle, useToast } from "../../_ui";
 
 type FormState = {
@@ -346,15 +347,15 @@ function Editor({ id }: { id: string }) {
             <h2 className="font-sans text-lg font-bold">Organise</h2>
             <Field label="Visibility">
               <Select
-                value={f.visibility}
-                onChange={(v: Visibility) => set("visibility", v)}
-                options={[
-                  { value: "public", label: "In store" },
-                  { value: "hidden", label: "Hidden (draft)" },
-                  { value: "internal", label: "Packing / internal (never sold alone)" },
-                ]}
+                value={shelfOf({ visibility: f.visibility, boxOnly: f.kind === "single" && f.boxOnly })}
+                onChange={(v: Shelf) => setF((x) => ({ ...x, ...fromShelf(v) }))}
+                options={shelfOptions(f.kind)}
+                menuMinWidth={320}
               />
             </Field>
+            {f.kind === "single" && f.boxOnly && f.visibility === "public" && (
+              <p className="-mt-2 text-xs text-ink-soft">Shoppers can open its page and see the boxes that have it, but there’s no price, Add to Cart or Buy Now.</p>
+            )}
             <Field label="Category">
               <Select
                 value={f.categoryId != null ? String(f.categoryId) : ""}
@@ -395,14 +396,6 @@ function Editor({ id }: { id: string }) {
             </div>
             <Toggle checked={f.featured} onChange={(v) => set("featured", v)} label="Featured" />
           </Card>
-
-          {f.kind === "single" && (
-            <Card className="space-y-4 p-5">
-              <h2 className="font-sans text-lg font-bold">Sold Only in Boxes</h2>
-              <p className="text-sm text-ink-soft">For items that come inside boxes and sets but aren’t sold on their own. Shoppers can open its page, but there’s no price, Add to Cart or Buy Now; the page lists the boxes that have it instead.</p>
-              <Toggle checked={f.boxOnly} onChange={(v) => set("boxOnly", v)} label="Only in boxes, not sold on its own" />
-            </Card>
-          )}
 
           <Card className="space-y-4 p-5">
             <h2 className="font-sans text-lg font-bold">Launching soon</h2>
