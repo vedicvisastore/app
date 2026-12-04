@@ -9,6 +9,7 @@ import { Select } from "@/components/select";
 import type { ProductKind, Visibility } from "@/db/schema";
 import { useTRPC } from "@/lib/trpc/client";
 import { skuBase } from "@/lib/sku";
+import { FAQ_A_MAX, FAQ_LIMIT, FAQ_Q_MAX, type Faq } from "@/lib/rich-text";
 import { adminLabel, cn, inr, slugify } from "@/lib/utils";
 import { fromShelf, type Shelf, shelfOf, shelfOptions } from "@/lib/shelf";
 import { Card, ConfirmButton, Field, MoneyInput, PageHeader, Toggle, useToast } from "../../_ui";
@@ -23,6 +24,7 @@ type FormState = {
   categoryId: number | null;
   tagline: string;
   description: string;
+  faqs: Faq[];
   price: number;
   mrp: number | null;
   cost: number;
@@ -40,7 +42,7 @@ type FormState = {
 };
 
 const blank = (kind: ProductKind): FormState => ({
-  name: "", adminName: "", sku: "", slug: "", kind, bundleGroup: kind === "bundle" ? "Bhakti Boxes" : "", categoryId: null, tagline: "", description: "",
+  name: "", adminName: "", sku: "", slug: "", kind, bundleGroup: kind === "bundle" ? "Bhakti Boxes" : "", categoryId: null, tagline: "", description: "", faqs: [],
   price: 0, mrp: null, cost: 0, stock: kind === "single" ? 0 : null, trackStock: kind === "single", visibility: "hidden", images: [], pinRank: null, boost: 0, featured: false, comingSoon: false, boxOnly: false, launchAt: "", components: [],
 });
 
@@ -227,7 +229,7 @@ function Editor({ id }: { id: string }) {
     const p = product.data;
     if (!p || loaded) return;
     setF({
-      name: p.name, adminName: p.adminName ?? "", sku: p.sku, slug: p.slug, kind: p.kind, bundleGroup: p.bundleGroup ?? "", categoryId: p.categoryId, tagline: p.tagline ?? "", description: p.description ?? "",
+      name: p.name, adminName: p.adminName ?? "", sku: p.sku, slug: p.slug, kind: p.kind, bundleGroup: p.bundleGroup ?? "", categoryId: p.categoryId, tagline: p.tagline ?? "", description: p.description ?? "", faqs: p.faqs ?? [],
       price: p.price, mrp: p.mrp, cost: p.cost, stock: p.stock, trackStock: p.stock != null, visibility: p.visibility, images: p.images, pinRank: p.pinRank, boost: p.boost, featured: p.featured, comingSoon: p.comingSoon, boxOnly: p.boxOnly, launchAt: p.launchAt ? new Date(new Date(p.launchAt).getTime() - new Date(p.launchAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "", components: p.components,
     });
     setLoaded(true);
@@ -264,6 +266,7 @@ function Editor({ id }: { id: string }) {
       id: isNew ? undefined : Number(id),
       name: f.name, adminName: f.adminName.trim() || null, sku: f.sku.trim() || undefined, slug: f.slug || undefined, kind: f.kind,
       bundleGroup: f.bundleGroup || null, categoryId: f.categoryId, tagline: f.tagline || null, description: f.description || null,
+      faqs: f.faqs.map((x) => ({ q: x.q.trim(), a: x.a.trim() })).filter((x) => x.q && x.a),
       price: f.price, mrp: f.mrp, cost, stock: f.trackStock ? (f.stock ?? 0) : null, visibility: f.visibility, images: f.images,
       pinRank: f.pinRank, boost: f.boost, featured: f.featured, comingSoon: f.comingSoon, boxOnly: f.kind === "single" && f.boxOnly, launchAt: f.launchAt ? new Date(f.launchAt) : null, components: f.kind === "bundle" ? f.components : [],
     });
@@ -306,8 +309,34 @@ function Editor({ id }: { id: string }) {
               <Field label="URL" hint={`vedicvisa.com/p/${f.slug || "…"} · made from the name; the product's unique key (also in Excel)`}><input value={f.slug} onChange={(e) => { setSlugTouched(true); set("slug", slugify(e.target.value)); }} className="field" /></Field>
               <Field label="SKU (optional)" hint="Short code. Leave empty and one is made from the name."><input value={f.sku} onChange={(e) => set("sku", e.target.value.toUpperCase())} placeholder={f.name.trim() ? skuBase(f.name) : "Made from the name"} className="field font-mono" /></Field>
             </div>
-            <Field label="Tagline" hint="One line under the name, e.g. “Your first step into daily japa”"><input value={f.tagline} onChange={(e) => set("tagline", e.target.value)} className="field" maxLength={140} /></Field>
-            <Field label="Description"><textarea value={f.description} onChange={(e) => set("description", e.target.value)} rows={6} className="field" /></Field>
+            <Field label="Tagline" hint="One line under the name. Search engines show it too, so say what it is and who it's for (70 to 140 characters)."><input value={f.tagline} onChange={(e) => set("tagline", e.target.value)} className="field" maxLength={140} /></Field>
+            <Field label="Description" hint="Short sections read best: a line starting with ## is a heading, a blank line starts a new paragraph, a line starting with - is a bullet point.">
+              <textarea value={f.description} onChange={(e) => set("description", e.target.value)} rows={10} className="field" placeholder={"## About the Mala\nHand-knotted Tulsi beads for daily japa.\n\n## How to Use\n- Chant one mantra per bead\n- Keep it in a japa bag"} />
+            </Field>
+          </Card>
+
+          <Card className="space-y-4 p-5">
+            <div>
+              <h2 className="font-sans text-lg font-bold">Questions and Answers</h2>
+              <p className="mt-1 text-sm text-ink-soft">Shown on the product page and to search engines. Answer what shoppers ask before buying, in one or two sentences.</p>
+            </div>
+            {f.faqs.map((x, i) => (
+              <div key={i} className="space-y-2 rounded-xl border border-line p-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-bold text-ink-soft">Question {i + 1}</span>
+                  <button type="button" onClick={() => set("faqs", f.faqs.filter((_, j) => j !== i))} className="inline-flex items-center gap-1 text-sm font-bold text-ink-soft hover:text-gulal" aria-label={`Remove question ${i + 1}`}>
+                    <Trash2 className="size-4" /> Remove
+                  </button>
+                </div>
+                <input value={x.q} onChange={(e) => set("faqs", f.faqs.map((y, j) => (j === i ? { ...y, q: e.target.value } : y)))} placeholder="e.g. How do I clean this mala?" maxLength={FAQ_Q_MAX} className="field" aria-label={`Question ${i + 1}`} />
+                <textarea value={x.a} onChange={(e) => set("faqs", f.faqs.map((y, j) => (j === i ? { ...y, a: e.target.value } : y)))} placeholder="The answer" maxLength={FAQ_A_MAX} rows={2} className="field" aria-label={`Answer ${i + 1}`} />
+              </div>
+            ))}
+            {f.faqs.length < FAQ_LIMIT && (
+              <Button type="button" size="sm" variant="outline" onClick={() => set("faqs", [...f.faqs, { q: "", a: "" }])}>
+                Add Question
+              </Button>
+            )}
           </Card>
 
           <Card className="p-5">

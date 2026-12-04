@@ -17,6 +17,7 @@ export type ColKey =
   | "category"
   | "tagline"
   | "description"
+  | "faqs"
   | "price"
   | "mrp"
   | "cost"
@@ -30,7 +31,7 @@ export type ColKey =
   | "photos"
   | "contents";
 
-export type ColType = "url" | "sku" | "text" | "longtext" | "money" | "int" | "choice" | "yesno" | "date" | "photos" | "contents";
+export type ColType = "url" | "sku" | "text" | "longtext" | "faqs" | "money" | "int" | "choice" | "yesno" | "date" | "photos" | "contents";
 
 export type Column = {
   key: ColKey;
@@ -61,8 +62,9 @@ export const COLUMNS: Column[] = [
   { key: "adminName", header: "Admin name", sheets: ["Products", "Boxes"], type: "text", clearable: true, width: 24, help: "Only you see this, in the admin. A dash clears it.", example: "Tulsi mala, 108 beads, Mathura batch" },
   { key: "group", header: "Box group", sheets: ["Boxes"], type: "text", width: 18, help: "Boxes in the same group are shown together in the store.", example: "Bhakti Boxes", choices: ["Bhakti Boxes", "Japa Sets", "Shringar Kits"] },
   { key: "category", header: "Category", sheets: ["Products", "Boxes"], type: "text", clearable: true, width: 20, help: "A new category name is created for you. A dash removes the category.", example: "Jap Mala" },
-  { key: "tagline", header: "Tagline", sheets: ["Products", "Boxes"], type: "text", clearable: true, width: 34, help: "One line under the name. A dash clears it.", example: "Your first step into daily japa" },
-  { key: "description", header: "Description", sheets: ["Products", "Boxes"], type: "longtext", clearable: true, width: 50, help: "The product page text. A dash clears it.", example: "Hand-knotted Tulsi beads from Vrindavan…" },
+  { key: "tagline", header: "Tagline", sheets: ["Products", "Boxes"], type: "text", clearable: true, width: 34, help: "One line under the name. Search engines also show it under the page title, so make it a clear 70 to 140 character summary with the words people search for. A dash clears it.", example: "Your first step into daily japa" },
+  { key: "description", header: "Description", sheets: ["Products", "Boxes"], type: "longtext", clearable: true, width: 60, help: "The product page text, in short sections: a line starting with ## is a heading, a blank line starts a new paragraph, a line starting with - is a bullet point. The first paragraph is what search engines show when there is no tagline. A dash clears it.", example: "## About the Mala\nHand-knotted Tulsi beads for daily japa.\n\n## How to Use\n- Chant one mantra per bead\n- Keep it in a japa bag" },
+  { key: "faqs", header: "FAQs", sheets: ["Products", "Boxes"], type: "faqs", clearable: true, width: 60, help: `Questions shown on the product page (and to search engines). Each one as Q: question, next line A: answer, a blank line between them; up to 12. If filled, it replaces the product's FAQs. A dash removes them all.`, example: "Q: How do I clean it?\nA: Wipe it with a dry cloth.\n\nQ: Is it gift packed?\nA: Yes, every order is packed with care." },
   { key: "price", header: "Price ₹", sheets: ["Products", "Boxes"], type: "money", required: "new", width: 11, help: "Selling price in rupees.", example: "500" },
   { key: "mrp", header: "MRP ₹", sheets: ["Products", "Boxes"], type: "money", clearable: true, width: 11, help: "Struck-through price. Shown only when higher than the price. A dash removes it.", example: "650" },
   { key: "cost", header: "Cost ₹", sheets: ["Products", "Boxes"], type: "money", readOnly: ["Boxes"], width: 11, help: "What one unit costs you. For boxes it is worked out from the contents, so it is only shown.", example: "120" },

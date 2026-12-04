@@ -161,6 +161,7 @@ export const CONTENT_GROUPS = [
       damaged: { label: "Damage promise", value: "Damaged in transit? Send us an unboxing photo within 48 hours and we’ll replace it." },
       aboutBox: { label: "About heading (boxes)", value: "About This Box" },
       aboutProduct: { label: "About heading (products)", value: "About This Product" },
+      faqTitle: { label: "Questions heading", value: "Frequently Asked Questions" },
       insideTitle: { label: "Contents heading", value: "What’s Inside" },
       insideLede: { label: "Contents line", value: "Everything below comes packed together in one box." },
       relatedTitle: { label: "Related heading", value: "You May Also Like" },

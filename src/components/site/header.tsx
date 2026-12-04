@@ -182,8 +182,8 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
                         </li>
                       ))}
                     </ul>
-                    <Link href="/shop" className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-royal">
-                      {copy.shopAll} <ChevronRight className="size-4" aria-hidden />
+                    <Link href="/shop" className="vv-btn mt-5 inline-flex h-12 items-center gap-1.5 rounded-[var(--radius-button)] bg-royal px-6 text-base font-bold text-white transition-colors hover:bg-shyam hover:text-white">
+                      {copy.shopAll} <ChevronRight className="size-5" aria-hidden />
                     </Link>
                   </div>
                   <div>

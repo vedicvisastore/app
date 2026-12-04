@@ -3,6 +3,8 @@
  * The downloaded file is also the template: edit it and upload it back.
  */
 import ExcelJS from "exceljs";
+import JSZip from "jszip";
+import { faqsToText, type Faq } from "./rich-text";
 import { COLUMNS, columnByHeader, columnsFor, headerOf, VISIBILITY_CHOICES, VISIBILITY_LABEL, type ColKey, type RawRow, type SheetName } from "./catalogue-sheet";
 
 export type CatalogueData = {
@@ -17,6 +19,7 @@ export type CatalogueData = {
     category: string | null;
     tagline: string | null;
     description: string | null;
+    faqs: Faq[];
     price: number;
     mrp: number | null;
     cost: number;
@@ -73,6 +76,7 @@ export async function buildCatalogueWorkbook(data: CatalogueData): Promise<Blob>
         category: p.category ?? "",
         tagline: p.tagline ?? "",
         description: p.description ?? "",
+        faqs: faqsToText(p.faqs),
         price: rupees(p.price),
         mrp: p.mrp != null ? rupees(p.mrp) : "",
         cost: rupees(p.cost),
@@ -92,7 +96,7 @@ export async function buildCatalogueWorkbook(data: CatalogueData): Promise<Blob>
     cols.forEach((c, i) => {
       const col = ws.getColumn(i + 1);
       if (c.type === "money") col.numFmt = "#,##0.##";
-      if (c.type === "longtext" || c.type === "photos" || c.type === "contents") col.alignment = { wrapText: true, vertical: "top" };
+      if (c.type === "longtext" || c.type === "faqs" || c.type === "photos" || c.type === "contents") col.alignment = { wrapText: true, vertical: "top" };
       if (c.readOnly?.includes(sheet)) col.font = { color: { argb: "FF5B6478" } };
       const list = c.key === "visibility" ? VISIBILITY_CHOICES : c.type === "yesno" ? ["Yes", "No"] : c.key === "group" ? c.choices : null;
       const letter = col.letter;
@@ -114,6 +118,15 @@ export async function buildCatalogueWorkbook(data: CatalogueData): Promise<Blob>
   return new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
 }
 
+/** Rules for whoever fills the text columns; written so the file can be handed to an AI as is. */
+export const AI_GUIDE = [
+  "Fill only Name, Tagline, Description and FAQs (and Category if needed). Keep URL exactly as it is: it decides which product the row is. Leave every other cell as it is or empty.",
+  "Tagline: one sentence of 70 to 140 characters saying what it is and who it is for, with the words people search for (e.g. Tulsi japa mala, Gopi Chandan tilak). Search engines show it under the page title.",
+  "Description: 120 to 300 words in 3 to 5 short sections. Each section starts with a heading line beginning with ## (Title Case, e.g. ## How to Use), then 1 to 3 sentences or bullet lines beginning with - . No one long paragraph.",
+  "FAQs: 3 to 5 questions shoppers really ask (use, care, who it suits, gifting, what is inside). Each as a line Q: question, the next line A: answer in one or two sentences, and a blank line before the next Q:.",
+  "Only facts that are true for this product. Don't invent bead counts, sizes, materials, origin or health benefits; if unsure, leave it out. No em dashes, no hype words, plain Indian English; Hindi words in Latin letters are welcome (naam jap, tilak, shringar).",
+];
+
 function readMe(ws: ExcelJS.Worksheet) {
   ws.columns = [{ width: 22 }, { width: 14 }, { width: 14 }, { width: 70 }, { width: 34 }];
   ws.addRow(["VedicVisa catalogue file"]).font = { bold: true, size: 16, color: { argb: SHYAM } };
@@ -122,13 +135,21 @@ function readMe(ws: ExcelJS.Worksheet) {
     "Each row is one product. The URL decides which one: a URL already in the store updates that product, a new URL creates a new product. For a new product you can leave URL and SKU empty: both are made from the name.",
     "An empty cell means: leave it as it is. Only filled cells change anything.",
     "Nothing is ever deleted by this file. To hide a product, set Visibility to Hidden.",
-    "A dash (-) clears an optional value (admin name, category, tagline, description, MRP, pin, launch date). In Stock, a dash stops tracking stock.",
+    "A dash (-) clears an optional value (admin name, category, tagline, description, FAQs, MRP, pin, launch date). In Stock, a dash stops tracking stock.",
     "Single items go on the Products sheet, boxes and sets on the Boxes sheet.",
     "Box contents: one item per line, as URL (or SKU) x quantity. Filling it replaces the box's list. Box cost is worked out from its contents.",
     "Upload the file in Admin → Excel. You'll see every change and any problem before anything is saved.",
   ];
   rules.forEach((r, i) => {
     const row = ws.addRow([`${i + 1}.`, r]);
+    ws.mergeCells(row.number, 2, row.number, 5);
+    row.getCell(2).alignment = { wrapText: true, vertical: "top" };
+    row.height = 30;
+  });
+  ws.addRow([]);
+  ws.addRow(["Writing product text (also with ChatGPT, Claude or another AI)"]).font = { bold: true, size: 13, color: { argb: SHYAM } };
+  AI_GUIDE.forEach((r) => {
+    const row = ws.addRow(["•", r]);
     ws.mergeCells(row.number, 2, row.number, 5);
     row.getCell(2).alignment = { wrapText: true, vertical: "top" };
     row.height = 30;
@@ -165,9 +186,35 @@ function text(v: ExcelJS.CellValue): string {
   return String(v);
 }
 
+/**
+ * Cell notes (comments) are only help text, but exceljs crashes ("reading 'comments'") on notes saved by other
+ * programs (e.g. Python/openpyxl puts them in xl/comments/comment1.xml). If loading fails, drop the notes and retry.
+ */
+async function withoutNotes(buf: ArrayBuffer): Promise<ArrayBuffer> {
+  const zip = await JSZip.loadAsync(buf);
+  for (const name of Object.keys(zip.files)) {
+    if (/^xl\/worksheets\/_rels\/.+\.rels$/.test(name)) {
+      const xml = await zip.file(name)!.async("string");
+      zip.file(name, xml.replace(/<Relationship\b[^>]*\/relationships\/(comments|vmlDrawing)"[^>]*\/>/g, ""));
+    }
+  }
+  return zip.generateAsync({ type: "arraybuffer" });
+}
+
+async function loadWorkbook(buf: ArrayBuffer): Promise<ExcelJS.Workbook> {
+  try {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buf);
+    return wb;
+  } catch {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await withoutNotes(buf));
+    return wb;
+  }
+}
+
 export async function parseCatalogueWorkbook(buf: ArrayBuffer): Promise<{ rows: RawRow[]; warnings: string[] }> {
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(buf);
+  const wb = await loadWorkbook(buf);
   const rows: RawRow[] = [];
   const warnings: string[] = [];
   let found = 0;

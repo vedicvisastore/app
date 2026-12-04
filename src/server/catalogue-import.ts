@@ -10,6 +10,7 @@ import type { DB } from "@/db/connect";
 import { bundleItems, categories, products, type Product, type Visibility } from "@/db/schema";
 import { shelfOf } from "@/lib/shelf";
 import { COLUMNS, VISIBILITY_LABEL, VISIBILITY_VALUE, type ColKey, type RawRow, type SheetName } from "@/lib/catalogue-sheet";
+import { faqsToText, parseFaqs, type Faq } from "@/lib/rich-text";
 import { normSku, SKU_RE, uniqueSku } from "@/lib/sku";
 import { inr, slugify } from "@/lib/utils";
 import { setStock } from "./stock";
@@ -25,6 +26,7 @@ type Patch = Partial<{
   category: string | null;
   tagline: string | null;
   description: string | null;
+  faqs: Faq[];
   price: number;
   mrp: number | null;
   cost: number;
@@ -141,7 +143,7 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
       const col = COLUMNS.find((x) => x.key === key)!;
       if (col.readOnly?.includes(r.sheet)) return;
       if (isDash(raw)) {
-        if (col.clearable) (patch as Record<string, unknown>)[key === "category" ? "category" : key] = null;
+        if (col.clearable) (patch as Record<string, unknown>)[key] = key === "faqs" ? [] : null;
         else errors.push(`${LABEL[key]} can't be cleared with a dash`);
         return;
       }
@@ -154,7 +156,11 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
     if (r.sheet === "Boxes") take("group", (v) => v.slice(0, 60));
     take("category", (v) => v.slice(0, 60));
     take("tagline", (v) => v.slice(0, 140));
-    take("description", (v) => v.slice(0, 4000));
+    take("description", (v) => (v.length > 5000 ? bad("is longer than 5,000 characters") : v));
+    take("faqs", (v) => {
+      const r = parseFaqs(v);
+      return "error" in r ? bad(r.error) : r.faqs;
+    });
     take("price", money);
     take("mrp", money);
     take("cost", money);
@@ -222,6 +228,7 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
     if (patch.category !== undefined) cmp("Category", p?.categoryId ? (catById.get(p.categoryId) ?? "") : "", patch.category ?? "");
     if (patch.tagline !== undefined) cmp("Tagline", p?.tagline ?? "", patch.tagline ?? "");
     if (patch.description !== undefined) cmp("Description", p?.description ?? "", patch.description ?? "");
+    if (patch.faqs !== undefined) cmp("FAQs", faqsToText(p?.faqs), faqsToText(patch.faqs));
     if (patch.price !== undefined) cmp("Price", p ? inr(p.price) : "", inr(patch.price));
     if (patch.mrp !== undefined) cmp("MRP", p?.mrp != null ? inr(p.mrp) : "", patch.mrp != null ? inr(patch.mrp) : "");
     if (patch.cost !== undefined) cmp("Cost", p ? inr(p.cost) : "", inr(patch.cost));
@@ -279,6 +286,7 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
       if (patch.category !== undefined) f.categoryId = await ensureCat(patch.category);
       if (patch.tagline !== undefined) f.tagline = patch.tagline;
       if (patch.description !== undefined) f.description = patch.description;
+      if (patch.faqs !== undefined) f.faqs = patch.faqs;
       if (patch.price !== undefined) f.price = patch.price;
       if (patch.mrp !== undefined) f.mrp = patch.mrp;
       if (patch.cost !== undefined) f.cost = patch.cost;

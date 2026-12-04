@@ -6,6 +6,8 @@ import { notFound } from "next/navigation";
 import { ProductCard } from "@/components/product/cards";
 import { Badge, Container, Media, Price, ProductArt } from "@/components/ui";
 import { inr, launchLabel } from "@/lib/utils";
+import { plainText, snippet } from "@/lib/rich-text";
+import { FaqList, RichText } from "@/components/product/rich-text";
 import { socialUrl } from "@/lib/settings-defaults";
 import { api } from "@/server/caller";
 import { BuyBox } from "./buy-box";
@@ -31,7 +33,8 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const trpc = await api();
   const p = await trpc.catalog.spotlight({ slug }).catch(() => null);
   if (!p) return { title: "Not found" };
-  return { title: p.name, description: p.tagline ?? p.description?.slice(0, 155), openGraph: { images: p.images[0] ? [p.images[0]] : undefined } };
+  const description = p.tagline || snippet(plainText(p.description)) || undefined;
+  return { title: p.name, description, alternates: { canonical: `/p/${p.slug}` }, openGraph: { images: p.images[0] ? [p.images[0]] : undefined } };
 }
 
 export default async function ProductPage({ params }: { params: Params }) {
@@ -101,7 +104,7 @@ export default async function ProductPage({ params }: { params: Params }) {
           {p.description && (
             <div className="mt-8">
               <h2 className="font-sans text-lg font-bold">{p.kind === "bundle" ? c.aboutBox : c.aboutProduct}</h2>
-              <p className="mt-2 leading-relaxed whitespace-pre-line text-ink-soft">{p.description}</p>
+              <RichText text={p.description} className="mt-3" />
             </div>
           )}
 
@@ -147,6 +150,19 @@ export default async function ProductPage({ params }: { params: Params }) {
         </section>
       )}
 
+      {p.faqs.length > 0 && (
+        <section className="pt-[var(--section-gap)]" aria-labelledby="faqs">
+          <Container className="max-w-3xl">
+            <h2 id="faqs">{c.faqTitle}</h2>
+            <div className="mt-6">
+              <FaqList faqs={p.faqs} />
+            </div>
+          </Container>
+        </section>
+      )}
+
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(p) }} />
+
       {related.length > 0 && (
         <section className="mt-[var(--section-gap)] -mb-[var(--section-gap-s)] bg-paper-2 pt-[var(--section-gap-s)] pb-[calc(var(--section-gap-s)*0.75)]" aria-labelledby="related" data-s="product.related">
           <Container>
@@ -191,4 +207,39 @@ function BoxOnly({ boxes, title, body, cta }: { boxes: { slug: string; name: str
       )}
     </div>
   );
+}
+
+/** Structured data for search engines and AI answers: the product (with its offer when it is sold alone) and its FAQs. */
+function jsonLd(p: NonNullable<Awaited<ReturnType<typeof load>>>) {
+  const site = (process.env.NEXT_PUBLIC_SITE_URL || "https://vedicvisa.com").replace(/\/$/, "");
+  const url = `${site}/p/${p.slug}`;
+  const graph: Record<string, unknown>[] = [];
+  if (!p.boxOnly) {
+    graph.push({
+      "@type": "Product",
+      "@id": `${url}#product`,
+      name: p.name,
+      url,
+      description: snippet(p.tagline || plainText(p.description), 500) || undefined,
+      image: p.images.length ? p.images.filter((i) => !/\.(mp4|webm|mov)$/i.test(i)).slice(0, 6) : undefined,
+      brand: { "@type": "Brand", name: "VedicVisa" },
+      category: p.kind === "bundle" ? (p.bundleGroup ?? undefined) : (p.categoryName ?? undefined),
+      offers: {
+        "@type": "Offer",
+        url,
+        priceCurrency: "INR",
+        price: (p.price / 100).toFixed(2),
+        availability: p.upcoming ? "https://schema.org/PreOrder" : p.available === 0 ? "https://schema.org/OutOfStock" : "https://schema.org/InStock",
+        itemCondition: "https://schema.org/NewCondition",
+      },
+    });
+  }
+  if (p.faqs.length)
+    graph.push({
+      "@type": "FAQPage",
+      "@id": `${url}#faq`,
+      mainEntity: p.faqs.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
+    });
+  // "<" escaped so text can never close the script tag.
+  return JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replace(/</g, "\\u003c");
 }

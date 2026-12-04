@@ -41,7 +41,10 @@ export const products = pgTable(
     bundleGroup: text("bundle_group"),
     categoryId: integer("category_id").references(() => categories.id, { onDelete: "set null" }),
     tagline: text("tagline"),
+    /** Page text: "## Heading" lines, paragraphs, "- " bullets (src/lib/rich-text.ts). */
     description: text("description"),
+    /** Questions and answers on the product page (also FAQ structured data for search engines). */
+    faqs: jsonb("faqs").$type<{ q: string; a: string }[]>().notNull().default([]),
     price: integer("price").notNull(),
     /** Strike-through price (MRP). Null = no MRP shown. */
     mrp: integer("mrp"),

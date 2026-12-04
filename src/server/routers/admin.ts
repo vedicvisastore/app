@@ -44,6 +44,7 @@ import { moveStock, setStock } from "../stock";
 import { businessInfo, invoiceData, labelData } from "../documents";
 import { ALLOWED_MEDIA, deleteMedia, mediaBucket, presignUpload } from "../storage";
 import { adminProcedure, protectedProcedure, router } from "../trpc";
+import { FAQ_A_MAX, FAQ_LIMIT, FAQ_Q_MAX } from "@/lib/rich-text";
 
 /** Custom pages that can sit in the store menu at once (keeps the menu short). */
 const MAX_MENU_PAGES = 2;
@@ -71,6 +72,8 @@ const productInput = z.object({
   categoryId: z.number().nullable().optional(),
   tagline: z.string().trim().max(140).nullable().optional(),
   description: z.string().trim().max(5000).nullable().optional(),
+  /** Omitted = unchanged. */
+  faqs: z.array(z.object({ q: z.string().trim().min(1).max(FAQ_Q_MAX), a: z.string().trim().min(1).max(FAQ_A_MAX) })).max(FAQ_LIMIT).optional(),
   price: z.number().int().min(0),
   mrp: z.number().int().min(0).nullable().optional(),
   cost: z.number().int().min(0).default(0),
@@ -977,7 +980,7 @@ export const adminRouter = router({
       z.object({
         apply: z.boolean(),
         rows: z
-          .array(z.object({ sheet: z.enum(["Products", "Boxes"]), row: z.number().int(), cells: z.record(z.string(), z.string().max(5000)) }))
+          .array(z.object({ sheet: z.enum(["Products", "Boxes"]), row: z.number().int(), cells: z.record(z.string(), z.string().max(20000)) }))
           .max(ROW_LIMIT),
       }),
     )
@@ -1003,6 +1006,7 @@ export const adminRouter = router({
         category: p.categoryId ? (catName.get(p.categoryId) ?? null) : null,
         tagline: p.tagline,
         description: p.description,
+        faqs: p.faqs,
         price: p.price,
         mrp: p.mrp,
         cost: p.cost,
