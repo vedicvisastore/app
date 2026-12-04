@@ -8,9 +8,11 @@ import { Badge, Container, Media, Price, ProductArt } from "@/components/ui";
 import { inr, launchLabel } from "@/lib/utils";
 import { plainText, snippet } from "@/lib/rich-text";
 import { FaqList, RichText } from "@/components/product/rich-text";
+import { VideoEmbeds } from "@/components/product/video-embeds";
 import { socialUrl } from "@/lib/settings-defaults";
 import { api } from "@/server/caller";
 import { BuyBox } from "./buy-box";
+import { SaleCountdown } from "@/components/product/sale-ends";
 import { fmt } from "@/content/defaults";
 import { getSite } from "@/server/site-config";
 import { Gallery } from "./gallery";
@@ -81,6 +83,7 @@ export default async function ProductPage({ params }: { params: Params }) {
             <>
               <div className="mt-5">
                 <Price price={p.price} mrp={p.mrp} size="lg" />
+                {!p.upcoming && <SaleCountdown at={p.saleEndsAt} />}
                 {saving > 0 && <p className="mt-1 text-sm font-normal text-mor">Worth {inr(p.worth)} if bought separately. You save {inr(saving)}.</p>}
               </div>
               <BuyBox productId={p.id} available={p.available} name={p.name} upcoming={p.upcoming ? launchLabel(p.launchAt) : null} instagram={socialUrl("instagram", settings.instagram)} />
@@ -146,6 +149,16 @@ export default async function ProductPage({ params }: { params: Params }) {
                 </li>
               ))}
             </ul>
+          </Container>
+        </section>
+      )}
+
+      {p.videos.length > 0 && (
+        <section className="pt-[var(--section-gap)]" aria-labelledby="videos">
+          <Container>
+            <h2 id="videos">{c.videosTitle}</h2>
+            <p className="mt-2 text-ink-soft">{c.videosLede}</p>
+            <VideoEmbeds links={p.videos} name={p.name} />
           </Container>
         </section>
       )}
@@ -229,6 +242,7 @@ function jsonLd(p: NonNullable<Awaited<ReturnType<typeof load>>>) {
         url,
         priceCurrency: "INR",
         price: (p.price / 100).toFixed(2),
+        ...(p.saleEndsAt && { priceValidUntil: new Date(p.saleEndsAt).toISOString().slice(0, 10) }),
         availability: p.upcoming ? "https://schema.org/PreOrder" : p.available === 0 ? "https://schema.org/OutOfStock" : "https://schema.org/InStock",
         itemCondition: "https://schema.org/NewCondition",
       },

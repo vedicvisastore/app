@@ -32,6 +32,7 @@ export type CatalogueData = {
     boxOnly: boolean;
     launchAt: Date | string | null;
     photos: string[];
+    videos: string[];
     contents: { url: string; qty: number }[];
   }[];
 };
@@ -88,6 +89,7 @@ export async function buildCatalogueWorkbook(data: CatalogueData): Promise<Blob>
         comingSoon: p.comingSoon ? "Yes" : "No",
         launchAt: istText(p.launchAt),
         photos: p.photos.join("\n"),
+        videos: (p.videos ?? []).join("\n"),
         contents: p.contents.map((c) => `${c.url} x ${c.qty}`).join("\n"),
       });
     }
@@ -96,7 +98,7 @@ export async function buildCatalogueWorkbook(data: CatalogueData): Promise<Blob>
     cols.forEach((c, i) => {
       const col = ws.getColumn(i + 1);
       if (c.type === "money") col.numFmt = "#,##0.##";
-      if (c.type === "longtext" || c.type === "faqs" || c.type === "photos" || c.type === "contents") col.alignment = { wrapText: true, vertical: "top" };
+      if (c.type === "longtext" || c.type === "faqs" || c.type === "photos" || c.type === "videos" || c.type === "contents") col.alignment = { wrapText: true, vertical: "top" };
       if (c.readOnly?.includes(sheet)) col.font = { color: { argb: "FF5B6478" } };
       const list = c.key === "visibility" ? VISIBILITY_CHOICES : c.type === "yesno" ? ["Yes", "No"] : c.key === "group" ? c.choices : null;
       const letter = col.letter;

@@ -53,6 +53,8 @@ export const products = pgTable(
     stock: integer("stock"),
     visibility: text("visibility").$type<Visibility>().notNull().default("public"),
     images: jsonb("images").$type<string[]>().notNull().default([]),
+    /** YouTube / Instagram links shown as embedded players on the product page (src/lib/video-embed.ts). */
+    videos: jsonb("videos").$type<string[]>().notNull().default([]),
     /** Manual lift: lower number shows first. Null = not pinned. */
     pinRank: integer("pin_rank"),
     /** Added to the trending score. */
@@ -370,3 +372,41 @@ export const festivalProducts = pgTable(
 );
 
 export type Festival = typeof festivals.$inferSelect;
+
+/**
+ * "Notify me when it's back": one row per product + email (src/server/stock-alerts.ts).
+ * waiting → (back in stock) notified, mails at day 0, 3 and 7 while they haven't bought → done.
+ * Out of stock again before they buy → back to waiting. Unsubscribe link → unsubscribed.
+ */
+export type StockAlertStatus = "waiting" | "notified" | "done" | "unsubscribed";
+export const stockAlerts = pgTable(
+  "stock_alerts",
+  {
+    id: serial("id").primaryKey(),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+    /** Random, for the unsubscribe link. */
+    token: text("token").notNull().unique(),
+    status: text("status").$type<StockAlertStatus>().notNull().default("waiting"),
+    /** Mails sent since it last came back in stock (0 to 3). */
+    sentCount: integer("sent_count").notNull().default(0),
+    nextSendAt: timestamp("next_send_at", { withTimezone: true }),
+    lastSentAt: timestamp("last_sent_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("stock_alerts_product_email_idx").on(t.productId, t.email), index("stock_alerts_status_idx").on(t.status)],
+);
+export type StockAlert = typeof stockAlerts.$inferSelect;
+
+/** Browser push subscriptions of logged-in shoppers (Web Push, no payload: the service worker fetches the text). */
+export const pushSubscriptions = pgTable("push_subscriptions", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  endpoint: text("endpoint").notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

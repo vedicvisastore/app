@@ -9,6 +9,7 @@ import { Select } from "@/components/select";
 import type { ProductKind, Visibility } from "@/db/schema";
 import { useTRPC } from "@/lib/trpc/client";
 import { skuBase } from "@/lib/sku";
+import { parseVideo } from "@/lib/video-embed";
 import { FAQ_A_MAX, FAQ_LIMIT, FAQ_Q_MAX, type Faq } from "@/lib/rich-text";
 import { adminLabel, cn, inr, slugify } from "@/lib/utils";
 import { fromShelf, type Shelf, shelfOf, shelfOptions } from "@/lib/shelf";
@@ -32,6 +33,8 @@ type FormState = {
   trackStock: boolean;
   visibility: Visibility;
   images: string[];
+  /** Video links, one per line. */
+  videos: string;
   pinRank: number | null;
   boost: number;
   featured: boolean;
@@ -43,7 +46,7 @@ type FormState = {
 
 const blank = (kind: ProductKind): FormState => ({
   name: "", adminName: "", sku: "", slug: "", kind, bundleGroup: kind === "bundle" ? "Bhakti Boxes" : "", categoryId: null, tagline: "", description: "", faqs: [],
-  price: 0, mrp: null, cost: 0, stock: kind === "single" ? 0 : null, trackStock: kind === "single", visibility: "hidden", images: [], pinRank: null, boost: 0, featured: false, comingSoon: false, boxOnly: false, launchAt: "", components: [],
+  price: 0, mrp: null, cost: 0, stock: kind === "single" ? 0 : null, trackStock: kind === "single", visibility: "hidden", images: [], videos: "", pinRank: null, boost: 0, featured: false, comingSoon: false, boxOnly: false, launchAt: "", components: [],
 });
 
 function MediaUploader({ images, onChange }: { images: string[]; onChange: (imgs: string[]) => void }) {
@@ -230,7 +233,7 @@ function Editor({ id }: { id: string }) {
     if (!p || loaded) return;
     setF({
       name: p.name, adminName: p.adminName ?? "", sku: p.sku, slug: p.slug, kind: p.kind, bundleGroup: p.bundleGroup ?? "", categoryId: p.categoryId, tagline: p.tagline ?? "", description: p.description ?? "", faqs: p.faqs ?? [],
-      price: p.price, mrp: p.mrp, cost: p.cost, stock: p.stock, trackStock: p.stock != null, visibility: p.visibility, images: p.images, pinRank: p.pinRank, boost: p.boost, featured: p.featured, comingSoon: p.comingSoon, boxOnly: p.boxOnly, launchAt: p.launchAt ? new Date(new Date(p.launchAt).getTime() - new Date(p.launchAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "", components: p.components,
+      price: p.price, mrp: p.mrp, cost: p.cost, stock: p.stock, trackStock: p.stock != null, visibility: p.visibility, images: p.images, videos: (p.videos ?? []).join("\n"), pinRank: p.pinRank, boost: p.boost, featured: p.featured, comingSoon: p.comingSoon, boxOnly: p.boxOnly, launchAt: p.launchAt ? new Date(new Date(p.launchAt).getTime() - new Date(p.launchAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "", components: p.components,
     });
     setLoaded(true);
   }, [product.data, loaded]);
@@ -267,7 +270,7 @@ function Editor({ id }: { id: string }) {
       name: f.name, adminName: f.adminName.trim() || null, sku: f.sku.trim() || undefined, slug: f.slug || undefined, kind: f.kind,
       bundleGroup: f.bundleGroup || null, categoryId: f.categoryId, tagline: f.tagline || null, description: f.description || null,
       faqs: f.faqs.map((x) => ({ q: x.q.trim(), a: x.a.trim() })).filter((x) => x.q && x.a),
-      price: f.price, mrp: f.mrp, cost, stock: f.trackStock ? (f.stock ?? 0) : null, visibility: f.visibility, images: f.images,
+      price: f.price, mrp: f.mrp, cost, stock: f.trackStock ? (f.stock ?? 0) : null, visibility: f.visibility, images: f.images, videos: f.videos.split(/\s+/).filter(Boolean),
       pinRank: f.pinRank, boost: f.boost, featured: f.featured, comingSoon: f.comingSoon, boxOnly: f.kind === "single" && f.boxOnly, launchAt: f.launchAt ? new Date(f.launchAt) : null, components: f.kind === "bundle" ? f.components : [],
     });
   };
@@ -342,6 +345,15 @@ function Editor({ id }: { id: string }) {
           <Card className="p-5">
             <h2 className="mb-3 font-sans text-lg font-bold">Photos and video</h2>
             <MediaUploader images={f.images} onChange={(imgs) => set("images", imgs)} />
+            <div className="mt-5">
+              <Field label="Instagram or YouTube videos (optional)" hint="Paste reel or video links, one per line (up to 6). They play right on the product page, e.g. the unboxing reel.">
+                <textarea value={f.videos} onChange={(e) => set("videos", e.target.value)} rows={3} className="field font-mono text-sm" placeholder={"https://www.instagram.com/reel/…\nhttps://youtube.com/shorts/…"} />
+              </Field>
+              {(() => {
+                const bad = f.videos.split(/\s+/).filter(Boolean).filter((u) => !parseVideo(u));
+                return bad.length ? <p className="mt-1 text-sm font-bold text-gulal">Not an Instagram or YouTube video link: {bad.join(", ")}</p> : null;
+              })()}
+            </div>
           </Card>
 
           {f.kind === "bundle" && (

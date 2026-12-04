@@ -3,13 +3,14 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { FileText, Printer, Search, SlidersHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { StatusPill } from "@/app/(store)/account/status-pill";
 import { Select } from "@/components/select";
 import { Button, PageLoader, Spinner } from "@/components/ui";
 import { useTRPC } from "@/lib/trpc/client";
 import { adminLabel, cn, customerHref, formatDate, INDIAN_STATES, inr, ORDER_STATUS_LABEL } from "@/lib/utils";
 import { useOrderDocs } from "../_documents";
+import { useRememberFilters } from "../_filters";
 import { LabelDialog } from "../_label-dialog";
 import { Card, Field, MoneyInput, PAGE_SIZES, PageHeader, Pagination, Tabs, td, th, useToast } from "../_ui";
 
@@ -104,11 +105,22 @@ function Orders() {
 
   // Search typing updates the address after a short pause.
   const [q, setQ] = useState(get("q"));
+  const sent = useRef(get("q"));
   useEffect(() => {
-    const t = setTimeout(() => q.trim() !== get("q") && setParams({ q: q.trim() || null }), 300);
+    const t = setTimeout(() => {
+      if (q.trim() === get("q")) return;
+      sent.current = q.trim();
+      setParams({ q: q.trim() || null });
+    }, 300);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q]);
+  const urlQ = get("q");
+  useEffect(() => {
+    if (urlQ !== sent.current) setQ(urlQ);
+    sent.current = urlQ;
+  }, [urlQ]);
+  useRememberFilters(pathname, params.toString(), (s) => router.replace(`${pathname}?${s}`, { scroll: false }));
 
   const active = FILTER_KEYS.filter((k) => get(k) && !(k === "from" || k === "to")).length;
   const [open, setOpen] = useState(active > 0);

@@ -58,6 +58,7 @@ export async function liveDiscounts(db: DB) {
 export function effectivePrice(p: Pick<Product, "id" | "categoryId" | "price" | "mrp">, sales: Discount[]) {
   let best = p.price;
   let label: string | null = null;
+  let endsAt: number | null = null;
   for (const s of sales) {
     if (s.kind !== "sale" || !discountApplies(s, p)) continue;
     let v = p.price;
@@ -67,10 +68,12 @@ export function effectivePrice(p: Pick<Product, "id" | "categoryId" | "price" | 
     if (v < best) {
       best = v;
       label = s.name;
+      endsAt = s.endsAt ? new Date(s.endsAt).getTime() : null;
     }
   }
   const strike = Math.max(p.mrp ?? 0, best < p.price ? p.price : 0) || null;
-  return { price: best, mrp: strike && strike > best ? strike : null, saleLabel: label };
+  /** saleEndsAt: the real end time (epoch ms) of the sale giving this price, if it has one. */
+  return { price: best, mrp: strike && strike > best ? strike : null, saleLabel: label, saleEndsAt: best < p.price ? endsAt : null };
 }
 
 /** Units available. null = unlimited. Bundles are limited by their tracked components. */
@@ -109,6 +112,8 @@ export type CardProduct = {
   price: number;
   mrp: number | null;
   saleLabel: string | null;
+  /** Real end of the sale (epoch ms), for "Ends in …" on cards. */
+  saleEndsAt: number | null;
   categoryName: string | null;
   categorySlug: string | null;
   itemCount: number;
@@ -147,7 +152,7 @@ async function scores(db: DB) {
  */
 export async function listStoreProducts(db: DB): Promise<CardProduct[]> {
   const r = await sharedCached(
-    "store-products:v2", // v2: cards carry boxOnly
+    "store-products:v3", // v3: cards carry saleEndsAt
     {
       memoryMs: 20_000,
       ttl: (r) => secondsUntilNext([r.nextChange, ...r.list.filter((p) => p.upcoming).map((p) => p.launchAt)]),
@@ -200,6 +205,7 @@ async function loadStoreProducts(db: DB): Promise<CardProduct[]> {
       price: ep.price,
       mrp: ep.mrp,
       saleLabel: ep.saleLabel,
+      saleEndsAt: ep.saleEndsAt,
       categoryName: catName,
       categorySlug: catSlug,
       itemCount: mine.reduce((s, c) => s + c.qty, 0),
@@ -266,7 +272,7 @@ export function filterProducts(all: CardProduct[], f: ShopQuery) {
 /** Product page data: cached like the catalogue (per product), so a popular page doesn't mean repeated queries. */
 export async function productDetail(db: DB, slug: string, countView = true) {
   const p = await sharedCached(
-    `product:v3:${slug}`, // v3: faqs
+    `product:v5:${slug}`, // v5: saleEndsAt
     {
       memoryMs: 20_000,
       ttl: (d) => (d ? secondsUntilNext([d.nextChange, d.upcoming ? d.launchAt : null]) : 900),
@@ -335,12 +341,14 @@ async function loadProductDetail(db: DB, slug: string) {
     tagline: p.tagline,
     description: p.description,
     faqs: p.faqs ?? [],
+    videos: p.videos ?? [],
     images: p.images,
     categoryName: row.catName,
     categorySlug: row.catSlug,
     price: ep.price,
     mrp: ep.mrp,
     saleLabel: ep.saleLabel,
+    saleEndsAt: ep.saleEndsAt,
     available: avail,
     components: visible.map(({ visibility: _v, ...c }) => c),
     worth: visible.reduce((s, c) => s + c.price * c.qty, 0),

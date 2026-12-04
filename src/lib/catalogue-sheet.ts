@@ -29,9 +29,10 @@ export type ColKey =
   | "comingSoon"
   | "launchAt"
   | "photos"
+  | "videos"
   | "contents";
 
-export type ColType = "url" | "sku" | "text" | "longtext" | "faqs" | "money" | "int" | "choice" | "yesno" | "date" | "photos" | "contents";
+export type ColType = "url" | "sku" | "text" | "longtext" | "faqs" | "money" | "int" | "choice" | "yesno" | "date" | "photos" | "videos" | "contents";
 
 export type Column = {
   key: ColKey;
@@ -76,6 +77,7 @@ export const COLUMNS: Column[] = [
   { key: "comingSoon", header: "Launching soon", sheets: ["Products", "Boxes"], type: "yesno", width: 12, help: "Yes shows a Launching soon tag and stops sales until the launch date.", example: "No", choices: ["Yes", "No"] },
   { key: "launchAt", header: "Launch date", sheets: ["Products", "Boxes"], type: "date", clearable: true, width: 18, help: "When it goes on sale by itself, India time (2026-12-25 10:00). A dash clears it.", example: "2026-12-25 10:00" },
   { key: "photos", header: "Photos", sheets: ["Products", "Boxes"], type: "photos", width: 40, help: "Photo links, one per line (the first is the cover). If filled, it replaces the photo list. Upload new photos in the product editor and copy their links.", example: "https://media.vedicvisa.com/products/2026/11/abc.jpg" },
+  { key: "videos", header: "Videos", sheets: ["Products", "Boxes"], type: "videos", clearable: true, width: 40, help: "Instagram reel or YouTube links (unboxing, how to use), one per line, up to 6. They play right on the product page. If filled, it replaces the list. A dash removes them all.", example: "https://www.instagram.com/reel/C9xYz12AbCd/" },
   { key: "contents", header: "Contents", sheets: ["Boxes"], type: "contents", width: 40, help: "What goes in the box: one item per line as URL (or SKU) x quantity. If filled, it replaces the box's contents. Include packing items too, so cost and stock stay right.", example: "tulsi-jap-mala x 1\ngopi-chandan x 2" },
 ];
 

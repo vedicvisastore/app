@@ -11,6 +11,7 @@ import { bundleItems, categories, products, type Product, type Visibility } from
 import { shelfOf } from "@/lib/shelf";
 import { COLUMNS, VISIBILITY_LABEL, VISIBILITY_VALUE, type ColKey, type RawRow, type SheetName } from "@/lib/catalogue-sheet";
 import { faqsToText, parseFaqs, type Faq } from "@/lib/rich-text";
+import { parseVideo, VIDEO_LIMIT } from "@/lib/video-embed";
 import { normSku, SKU_RE, uniqueSku } from "@/lib/sku";
 import { inr, slugify } from "@/lib/utils";
 import { setStock } from "./stock";
@@ -39,6 +40,7 @@ type Patch = Partial<{
   boxOnly: boolean;
   launchAt: Date | null;
   images: string[];
+  videos: string[];
   sku: string;
   contents: { url: string; qty: number }[];
 }>;
@@ -143,7 +145,7 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
       const col = COLUMNS.find((x) => x.key === key)!;
       if (col.readOnly?.includes(r.sheet)) return;
       if (isDash(raw)) {
-        if (col.clearable) (patch as Record<string, unknown>)[key] = key === "faqs" ? [] : null;
+        if (col.clearable) (patch as Record<string, unknown>)[key] = key === "faqs" || key === "videos" ? [] : null;
         else errors.push(`${LABEL[key]} can't be cleared with a dash`);
         return;
       }
@@ -175,6 +177,12 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
       const list = v.split(/[\n|,]+/).map((s) => s.trim()).filter(Boolean);
       const wrong = list.find((u) => !safeUrl(u));
       return wrong ? bad(`“${wrong}” is not a photo link (https://…)`) : list.slice(0, 24);
+    });
+    take("videos", (v) => {
+      const list = v.split(/[\n|,\s]+/).map((s) => s.trim()).filter(Boolean);
+      const wrong = list.find((u) => !parseVideo(u));
+      if (wrong) return bad(`“${wrong}” is not an Instagram or YouTube video link`);
+      return list.length > VIDEO_LIMIT ? bad(`at most ${VIDEO_LIMIT} videos`) : list.map((u) => parseVideo(u)!.url);
     });
     if (r.sheet === "Boxes")
       take("contents", (v) => {
@@ -245,6 +253,7 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
       const before = p?.images ?? [];
       if (JSON.stringify(before) !== JSON.stringify(patch.images)) cmp("Photos", `${before.length} photos`, `${patch.images!.length} photos`);
     }
+    if (patch.videos !== undefined) cmp("Videos", (p?.videos ?? []).join(", "), patch.videos.join(", "));
     if (patch.contents !== undefined) {
       const before = p ? comps.filter((x) => x.bundleId === p.id).map((x) => `${slugById.get(x.productId)} x ${x.qty}`).sort().join(", ") : "";
       const after = patch.contents.map((x) => `${x.url} x ${x.qty}`).sort().join(", ");
@@ -298,6 +307,7 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
       if (patch.boxOnly !== undefined) f.boxOnly = patch.boxOnly;
       if (patch.launchAt !== undefined) f.launchAt = patch.launchAt;
       if (patch.images !== undefined) f.images = patch.images;
+      if (patch.videos !== undefined) f.videos = patch.videos;
       return f;
     };
 

@@ -3,6 +3,7 @@ import type { CardProduct } from "@/server/catalog";
 import { inr, launchLabel } from "@/lib/utils";
 import { Badge, Media, Price, ProductArt } from "../ui";
 import { QuickAdd } from "./quick-add";
+import { SaleEndsBadge } from "./sale-ends";
 
 function StockNote({ available }: { available: number | null }) {
   if (available === 0) return <Badge tone="ink">Sold Out</Badge>;
@@ -27,6 +28,7 @@ export function ProductCard({ p, priority }: { p: CardProduct; priority?: boolea
           ) : (
             <>
               {p.saleLabel && <Badge tone="gulal">{p.saleLabel}</Badge>}
+              <SaleEndsBadge at={p.saleEndsAt} />
               {p.trending && !p.saleLabel && <Badge tone="haldi">Trending</Badge>}
               <StockNote available={p.available} />
             </>

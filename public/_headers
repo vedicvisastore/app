@@ -7,3 +7,7 @@
 # Swapped pictures from the visual editor get new URLs on media.vedicvisa.com, so they never go stale.
 /brand/*
   Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+
+# Service worker: always check for a new version.
+/sw.js
+  Cache-Control: no-cache

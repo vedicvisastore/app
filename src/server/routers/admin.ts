@@ -45,6 +45,11 @@ import { businessInfo, invoiceData, labelData } from "../documents";
 import { ALLOWED_MEDIA, deleteMedia, mediaBucket, presignUpload } from "../storage";
 import { adminProcedure, protectedProcedure, router } from "../trpc";
 import { FAQ_A_MAX, FAQ_LIMIT, FAQ_Q_MAX } from "@/lib/rich-text";
+import { processStockAlerts } from "../stock-alerts";
+import { parseVideo, VIDEO_LIMIT } from "@/lib/video-embed";
+
+/** After stock or visibility changes: send any back-in-stock mails now instead of waiting for the hourly run. */
+const nudgeAlerts = (db: Parameters<typeof processStockAlerts>[0]) => processStockAlerts(db).catch((e) => console.warn("stock alerts", e));
 
 /** Custom pages that can sit in the store menu at once (keeps the menu short). */
 const MAX_MENU_PAGES = 2;
@@ -80,6 +85,23 @@ const productInput = z.object({
   stock: z.number().int().min(0).nullable().optional(),
   visibility: z.enum(["public", "hidden", "internal"]),
   images: z.array(z.string().max(500)).max(24).default([]),
+  /** Instagram / YouTube links (stored in their clean form). Omitted = unchanged. */
+  videos: z
+    .array(z.string().trim().max(300))
+    .max(VIDEO_LIMIT)
+    .transform((l, c) => {
+      const out: string[] = [];
+      for (const u of l.filter(Boolean)) {
+        const v = parseVideo(u);
+        if (!v) {
+          c.addIssue({ code: "custom", message: `“${u}” is not an Instagram or YouTube video link.` });
+          return z.NEVER;
+        }
+        out.push(v.url);
+      }
+      return out;
+    })
+    .optional(),
   pinRank: z.number().int().min(1).max(999).nullable().optional(),
   boost: z.number().int().min(-1000).max(1000).default(0),
   featured: z.boolean().default(false),
@@ -219,7 +241,7 @@ export const adminRouter = router({
       updatedAt: new Date(),
     };
     const { stock, ...rest } = values;
-    return ctx.db.transaction(async (tx) => {
+    const saved = await ctx.db.transaction(async (tx) => {
       let pid = id;
       if (id) await tx.update(products).set(rest).where(eq(products.id, id));
       else pid = (await tx.insert(products).values({ ...rest, stock: null }).returning())[0].id;
@@ -232,6 +254,8 @@ export const adminRouter = router({
       }
       return { id: pid! };
     });
+    await nudgeAlerts(ctx.db);
+    return saved;
   }),
   quickUpdate: adminProcedure
     .input(
@@ -251,6 +275,7 @@ export const adminRouter = router({
       const { id, stock, ...patch } = input;
       if (Object.keys(patch).length) await ctx.db.update(products).set({ ...patch, updatedAt: new Date() }).where(eq(products.id, id));
       if (stock !== undefined) await setStock(ctx.db, id, stock, ctx.user.id, "Stock count corrected from the products table");
+      if (stock !== undefined || patch.visibility || patch.comingSoon === false) await nudgeAlerts(ctx.db);
       return { ok: true };
     }),
   deleteProduct: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ ctx, input }) => {
@@ -434,6 +459,7 @@ export const adminRouter = router({
         moveStock(tx, { productId: input.productId, delta, reason: input.reason, note: input.note || null, unitCost: input.unitCost ?? null, userId: ctx.user.id }),
       );
       if (!mv) throw new TRPCError({ code: "BAD_REQUEST", message: "This product doesn't track stock. Add stock as a restock to start tracking it." });
+      if (delta > 0) await nudgeAlerts(ctx.db);
       return mv;
     }),
 
@@ -984,7 +1010,11 @@ export const adminRouter = router({
           .max(ROW_LIMIT),
       }),
     )
-    .mutation(({ ctx, input }) => importCatalogue(ctx.db, input.rows as RawRow[], { apply: input.apply, userId: ctx.user.id })),
+    .mutation(async ({ ctx, input }) => {
+      const plan = await importCatalogue(ctx.db, input.rows as RawRow[], { apply: input.apply, userId: ctx.user.id });
+      if (plan.applied) await nudgeAlerts(ctx.db);
+      return plan;
+    }),
   /** Everything needed to write the catalogue file (same columns as the upload). */
   exportCatalogue: adminProcedure.query(async ({ ctx }) => {
     const [rows, cats, comps] = await Promise.all([
@@ -1019,6 +1049,7 @@ export const adminRouter = router({
         boxOnly: p.boxOnly,
         launchAt: p.launchAt,
         photos: p.images,
+        videos: p.videos,
         contents: comps.filter((c) => c.bundleId === p.id).map((c) => ({ url: slugOf.get(c.productId) ?? "?", qty: c.qty })),
       })),
     };

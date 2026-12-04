@@ -6,6 +6,7 @@ import { QtyStepper } from "@/components/cart/cart-drawer";
 import { Button } from "@/components/ui";
 import { useContent } from "@/components/site/content-context";
 import { fmt } from "@/content/defaults";
+import { NotifyMe } from "./notify-me";
 
 export function BuyBox({ productId, available, name, upcoming, instagram }: { productId: number; available: number | null; name: string; upcoming?: string | null; instagram?: string | null }) {
   const c = useContent().product;
@@ -27,13 +28,7 @@ export function BuyBox({ productId, available, name, upcoming, instagram }: { pr
       </div>
     );
 
-  if (soldOut)
-    return (
-      <div className="mt-7 rounded-2xl bg-sky p-4">
-        <p className="font-bold">{c.soldOutTitle}</p>
-        <p className="text-sm text-ink-soft">{c.soldOutBody}</p>
-      </div>
-    );
+  if (soldOut) return <NotifyMe productId={productId} />;
 
   // One number, one source: once the product is in the cart, the stepper edits the cart itself (so it always matches
   // the drawer and the header count). Before that, it only picks how many "Add to cart" will add.

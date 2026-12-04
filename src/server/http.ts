@@ -4,6 +4,8 @@
  *   /api/webhooks/razorpay            Razorpay payment webhooks
  *   /api/webhooks/shipping/:provider  Generic shipping webhooks (Shiprocket etc., future)
  *   /api/upload                       Admin media upload (streams into the bound R2 bucket on Workers; public/uploads in dev)
+ *   /api/cron/alerts                  Back-in-stock mails (Worker cron, hourly; keyed with AUTH_SECRET)
+ *   /api/alerts/unsubscribe?t=        One-click unsubscribe from back-in-stock mails (List-Unsubscribe-Post)
  *   /api/health
  * Mounted by Next.js (src/app/api/[...path]/route.ts), Cloudflare Workers, or the standalone Node server.
  */
@@ -21,6 +23,13 @@ import { appRouter } from "./root";
 import { ALLOWED_MEDIA, mediaBucket, mediaKey } from "./storage";
 import { createContext } from "./trpc";
 import { hit, LIMITS } from "./rate-limit";
+import { processStockAlerts, unsubscribeAlert } from "./stock-alerts";
+
+/** Key the Worker cron sends to /api/cron/alerts: derived from AUTH_SECRET, so no extra secret to manage. */
+export async function cronKey() {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${env.authSecret()}:cron`));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
@@ -38,7 +47,9 @@ export async function handleApi(req: Request, db: DB): Promise<Response> {
     return new Response(JSON.stringify({ error: "Too many requests" }), { status: 429, headers: { "Content-Type": "application/json", "Retry-After": "30" } });
   }
 
-  if (req.method !== "GET" && req.method !== "HEAD" && !path.startsWith("/api/webhooks/")) {
+  // Key- or token-authorised endpoints that other servers call (mail providers, the cron) skip the origin check.
+  const machine = path.startsWith("/api/webhooks/") || path === "/api/cron/alerts" || path === "/api/alerts/unsubscribe";
+  if (req.method !== "GET" && req.method !== "HEAD" && !machine) {
     const origin = req.headers.get("origin");
     const sameHost = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
     if (origin) {
@@ -63,6 +74,14 @@ export async function handleApi(req: Request, db: DB): Promise<Response> {
     });
   }
   if (path === "/api/health") return json({ ok: true });
+  if (path === "/api/cron/alerts" && req.method === "POST") {
+    if (req.headers.get("x-cron-key") !== (await cronKey())) return json({ error: "Forbidden" }, 403);
+    return json(await processStockAlerts(db));
+  }
+  if (path === "/api/alerts/unsubscribe" && req.method === "POST") {
+    const r = await unsubscribeAlert(db, url.searchParams.get("t") ?? "");
+    return json({ ok: !!r });
+  }
   if (path === "/api/auth/google") return googleStart(req);
   if (path === "/api/auth/google/callback") return googleCallback(req, db);
   if (path === "/api/webhooks/razorpay" && req.method === "POST") return razorpayWebhook(req, db);

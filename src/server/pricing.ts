@@ -1,6 +1,6 @@
 import { and, count, eq, inArray, sql } from "drizzle-orm";
 import type { DB } from "@/db/connect";
-import { discounts, discountUsages, products, type Discount, type DiscountLine } from "@/db/schema";
+import { bundleItems, discounts, discountUsages, products, type Discount, type DiscountLine } from "@/db/schema";
 import { inr } from "@/lib/utils";
 import { availability, discountApplies, effectivePrice, isDiscountLive, isUpcoming, liveDiscounts } from "./catalog";
 import { getSettings } from "./settings";
@@ -91,6 +91,30 @@ export async function quoteCart(
       categoryId: p.categoryId,
     };
   });
+  // Each line can be fine on its own while the cart as a whole needs more of an item than is left (a box and the
+  // same item on its own, or two boxes sharing an item). Add up what every line uses and check it once.
+  if (!problems.length) {
+    const need = new Map<number, number>();
+    const add = (id: number, n: number) => need.set(id, (need.get(id) ?? 0) + n);
+    const boxIds = rows.filter((p) => p.kind === "bundle").map((p) => p.id);
+    const comps = boxIds.length
+      ? await db.select({ bundleId: bundleItems.bundleId, productId: bundleItems.productId, qty: bundleItems.qty }).from(bundleItems).where(inArray(bundleItems.bundleId, boxIds))
+      : [];
+    for (const p of rows) {
+      const qty = merged.get(p.id)!;
+      if (p.kind === "single") add(p.id, qty);
+      else for (const c of comps) if (c.bundleId === p.id) add(c.productId, c.qty * qty);
+    }
+    const shared = [...need].filter(([, n]) => n > 0);
+    const stock = shared.length
+      ? await db.select({ id: products.id, name: products.name, stock: products.stock }).from(products).where(inArray(products.id, shared.map(([id]) => id)))
+      : [];
+    for (const it of stock) {
+      const n = need.get(it.id)!;
+      if (it.stock != null && n > it.stock)
+        problems.push(it.stock > 0 ? `Your cart needs ${n} of ${it.name} (including what's inside boxes), but only ${it.stock} ${it.stock === 1 ? "is" : "are"} left. Lower a quantity to continue.` : `${it.name} is out of stock, and something in your cart needs it. Remove it to continue.`);
+    }
+  }
   const removed = ids.filter((id) => !rows.some((r) => r.id === id));
   const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0);
   const mrpTotal = lines.reduce((s, l) => s + (l.unitMrp ?? l.unitPrice) * l.qty, 0);

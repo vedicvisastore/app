@@ -6,7 +6,7 @@
  */
 import { Search, SlidersHorizontal, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Select } from "@/components/select";
 import { Spinner } from "@/components/ui";
 import { cn, inr } from "@/lib/utils";
@@ -17,10 +17,37 @@ export const CTRL = "!min-h-10 h-10 !py-1 text-base sm:text-sm";
 
 export type Url = { get: (k: string) => string; set: (patch: Record<string, string | null>) => void; key: string };
 
+const MEMORY = "vv-admin-filters:";
+
+/**
+ * Filters are remembered per admin list (in this browser): open the page again with nothing in the address and the
+ * last filters, search and sort come back. "Clear all" (an empty address) forgets them. The page number is not kept.
+ */
+export function useRememberFilters(pathname: string, key: string, replace: (query: string) => void) {
+  const first = useRef(true);
+  useEffect(() => {
+    const store = MEMORY + pathname;
+    try {
+      if (first.current) {
+        first.current = false;
+        const saved = !key && localStorage.getItem(store);
+        if (saved) return replace(saved);
+      }
+      const keep = new URLSearchParams(key);
+      keep.delete("page");
+      const s = keep.toString();
+      if (s) localStorage.setItem(store, s);
+      else localStorage.removeItem(store);
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+}
+
 export function useUrlState(): Url {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
+  useRememberFilters(pathname, params.toString(), (s) => router.replace(`${pathname}?${s}`, { scroll: false }));
   return {
     get: (k) => params.get(k) ?? "",
     set: (patch) => {
@@ -36,11 +63,22 @@ export function useUrlState(): Url {
 /** Search text: instant locally, written to the address after a short pause. */
 export function useUrlSearch(url: Url) {
   const [q, setQ] = useState(url.get("q"));
+  const sent = useRef(url.get("q"));
   useEffect(() => {
-    const t = setTimeout(() => q.trim() !== url.get("q") && url.set({ q: q.trim() || null }), 300);
+    const t = setTimeout(() => {
+      if (q.trim() === url.get("q")) return;
+      sent.current = q.trim();
+      url.set({ q: q.trim() || null });
+    }, 300);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q]);
+  // The address changed without typing (remembered filters came back, Clear all): show it in the box.
+  const urlQ = url.get("q");
+  useEffect(() => {
+    if (urlQ !== sent.current) setQ(urlQ);
+    sent.current = urlQ;
+  }, [urlQ]);
   return [q, setQ] as const;
 }
 

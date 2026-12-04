@@ -27,7 +27,7 @@ const csp = [
   "media-src 'self' blob: https:",
   `connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://*.r2.cloudflarestorage.com${isDev ? " ws: http://localhost:*" : ""}`,
   // 'self' + the store's address: Admin → Store text frames the storefront for its live preview.
-  `frame-src 'self'${siteOrigin ? ` ${siteOrigin}` : ""} https://api.razorpay.com https://checkout.razorpay.com`,
+  `frame-src 'self'${siteOrigin ? ` ${siteOrigin}` : ""} https://api.razorpay.com https://checkout.razorpay.com https://www.youtube-nocookie.com https://www.instagram.com`,
   // Only our own admin may frame the store (Admin → Store text live preview).
   `frame-ancestors 'self'${adminHost ? ` https://${adminHost}` : ""}`,
   "base-uri 'self'",

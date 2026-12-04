@@ -35,6 +35,21 @@ type Draft = {
 };
 
 const empty = (kind: DiscountKind): Draft => ({ kind, name: "", code: "", type: "percent", value: 10, productIds: [], categoryIds: [], minSubtotal: 0, maxDiscount: null, usageLimit: null, perUserLimit: null, startsAt: "", endsAt: "", active: true });
+/** End-time shortcuts, counted from the start (or now). "Tonight" and "Sunday" end at 11:59 pm. */
+const nightOf = (d: Date, addDays: number) => {
+  const x = new Date(d);
+  x.setDate(x.getDate() + addDays);
+  x.setHours(23, 59, 0, 0);
+  return x;
+};
+const END_PRESETS: { label: string; at: (from: Date) => Date }[] = [
+  { label: "24 Hours", at: (f) => new Date(f.getTime() + 24 * 3600_000) },
+  { label: "48 Hours", at: (f) => new Date(f.getTime() + 48 * 3600_000) },
+  { label: "Tonight", at: (f) => nightOf(f, 0) },
+  { label: "This Sunday", at: (f) => nightOf(f, (7 - f.getDay()) % 7) },
+  { label: "3 Days", at: (f) => new Date(f.getTime() + 3 * 86400_000) },
+  { label: "7 Days", at: (f) => new Date(f.getTime() + 7 * 86400_000) },
+];
 const toLocal = (d: Date | null) => (d ? new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "");
 
 function describe(d: Discount) {
@@ -174,6 +189,17 @@ export default function DiscountsPage() {
               <div className="grid grid-cols-2 gap-4">
                 <Field label="Starts" hint="Empty = now"><input type="datetime-local" value={d.startsAt} onChange={(e) => setD({ ...d, startsAt: e.target.value })} className="field" /></Field>
                 <Field label="Ends" hint="Empty = never"><input type="datetime-local" value={d.endsAt} onChange={(e) => setD({ ...d, endsAt: e.target.value })} className="field" /></Field>
+              </div>
+              <div>
+                <span className="label">Quick end time</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {END_PRESETS.map((x) => (
+                    <button key={x.label} type="button" onClick={() => setD({ ...d, endsAt: toLocal(x.at(d.startsAt ? new Date(d.startsAt) : new Date())) })} className="rounded-full border border-line px-3 py-1 text-sm text-ink-soft hover:border-royal hover:text-royal">
+                      {x.label}
+                    </button>
+                  ))}
+                </div>
+                {d.kind === "sale" && <p className="mt-2 text-xs text-ink-mute">With an end time, shoppers see a live countdown on the product page (last 7 days) and an &ldquo;Ends in&rdquo; tag on product cards (last 3 days). The price goes back on its own when it ends.</p>}
               </div>
               <div>
                 <span className="label">Applies to</span>

@@ -18,6 +18,8 @@ import { getSettings } from "../settings";
 import { ADDRESS_MESSAGES, addressRules, normalisePhone } from "@/lib/address-rules";
 import { INDIAN_STATES } from "@/lib/utils";
 import { protectedProcedure, publicProcedure, router } from "../trpc";
+import { alertStatus, latestNotice, savePushSubscription, subscribeAlert, unsubscribeAlert } from "../stock-alerts";
+import { isPushEndpoint, pushConfigured, vapidPublicKey } from "../web-push";
 
 const lineSchema = z.object({ productId: z.number().int().positive(), qty: z.number().int().min(1).max(20) });
 const linesSchema = z.array(lineSchema).max(50);
@@ -351,4 +353,34 @@ export const checkoutRouter = router({
       }
       return { ok: true };
     }),
+});
+
+/** Back-in-stock alerts ("Notify Me") and browser push for them. */
+export const alertsRouter = router({
+  subscribe: publicProcedure
+    .input(z.object({ productId: z.number().int().positive(), email: z.email("Enter a valid email").max(200).optional() }))
+    .mutation(async ({ ctx, input }) => {
+      await enforce(LIMITS.alertIp, ctx.ip);
+      const email = ctx.user?.email ?? input.email;
+      if (!email) throw new TRPCError({ code: "BAD_REQUEST", message: "Enter your email." });
+      const r = await subscribeAlert(ctx.db, input.productId, email, ctx.user?.id ?? null);
+      if (!r.ok) throw new TRPCError({ code: "BAD_REQUEST", message: r.message });
+      return { email: r.email };
+    }),
+  /** Whether the logged-in shopper is already waiting for this product. */
+  status: publicProcedure.input(z.object({ productId: z.number().int().positive() })).query(async ({ ctx, input }) =>
+    ctx.user ? { waiting: await alertStatus(ctx.db, input.productId, ctx.user.email), email: ctx.user.email } : { waiting: false, email: null },
+  ),
+  pushKey: publicProcedure.query(() => ({ key: pushConfigured() ? vapidPublicKey() : null })),
+  savePush: protectedProcedure.input(z.object({ endpoint: z.string().url().max(1000) })).mutation(async ({ ctx, input }) => {
+    if (!isPushEndpoint(input.endpoint)) throw new TRPCError({ code: "BAD_REQUEST", message: "This browser's notifications aren't supported." });
+    await savePushSubscription(ctx.db, ctx.user.id, input.endpoint);
+    return { ok: true };
+  }),
+  /** Read by the service worker (public/sw.js) when a push arrives. */
+  latest: protectedProcedure.query(({ ctx }) => latestNotice(ctx.db, ctx.user.id)),
+  unsubscribe: publicProcedure.input(z.object({ token: z.string().min(10).max(64) })).mutation(async ({ ctx, input }) => {
+    await enforce(LIMITS.alertIp, ctx.ip);
+    return unsubscribeAlert(ctx.db, input.token);
+  }),
 });
