@@ -114,6 +114,65 @@ export function customTokens(c: CustomTheme): ThemeTokens {
   });
 }
 
+/** Vibrant themes built from six hex colours (shades mixed like "your own colours", plus the peacock block). */
+type Palette = { field: string; primary: string; button: string; accent: string; peacock: string; paper: string };
+const palette = (p: Palette): ThemeTokens => ({
+  ...customTokens(p),
+  ...t({ peacock: p.peacock, "peacock-deep": `color-mix(in oklab, ${p.peacock} 85%, ${p.field})` }),
+});
+
+/** Added 2026-12-04 from the owner's colour sets: bright, Gen Z, still readable (white on blocks ≥ 4.5:1, dark text on buttons). */
+THEMES.push(
+  {
+    key: "neon-raas",
+    name: "Neon Raas",
+    mood: "Electric violet and lemon yellow with hot pink. Loud, festive, made for Instagram.",
+    tokens: palette({ field: "#2a0b52", primary: "#8a16d6", button: "#faee1c", accent: "#d9286a", peacock: "#571b97", paper: "#fbf7ff" }),
+  },
+  {
+    key: "holi",
+    name: "Holi",
+    mood: "Magenta, coral and peach with a splash of mint green. Every colour of gulal.",
+    tokens: palette({ field: "#3a0b2a", primary: "#b31e6f", button: "#ffb173", accent: "#cf3445", peacock: "#0a8566", paper: "#fff7f1" }),
+  },
+  {
+    key: "jaipur-pop",
+    name: "Jaipur Pop",
+    mood: "Deep indigo, sunflower yellow and rani pink. Bold like a Jaipur bazaar.",
+    tokens: palette({ field: "#141b5c", primary: "#2c3ab8", button: "#fed615", accent: "#e8104b", peacock: "#00858a", paper: "#fffdf2" }),
+  },
+  {
+    key: "mor-pankh",
+    name: "Mor Pankh",
+    mood: "Peacock blues and aqua with a magenta eye, like Krishna's feather.",
+    tokens: palette({ field: "#0b2e5c", primary: "#124e96", button: "#43dde5", accent: "#d6007a", peacock: "#0a73a0", paper: "#f2f8fd" }),
+  },
+  {
+    key: "sandhya",
+    name: "Sandhya",
+    mood: "Sunset orange, marigold and red over evening slate. Warm, for aarti time.",
+    tokens: palette({ field: "#2c4059", primary: "#c94e1c", button: "#ffd461", accent: "#d83a44", peacock: "#237a7a", paper: "#fff8ef" }),
+  },
+  {
+    key: "mehendi",
+    name: "Mehendi",
+    mood: "Fresh leaf greens and lime with a pink highlight. Bright and young.",
+    tokens: palette({ field: "#073835", primary: "#11804f", button: "#c6e772", accent: "#cf3466", peacock: "#0b7c80", paper: "#fbfff0" }),
+  },
+  {
+    key: "kamal",
+    name: "Kamal",
+    mood: "Lotus pink and soft plum on dusky indigo. Gentle but still colourful.",
+    tokens: palette({ field: "#2a2f4f", primary: "#564b8f", button: "#fc85ad", accent: "#b82a70", peacock: "#8a4a89", paper: "#fbf6fb" }),
+  },
+  {
+    key: "neela-bansuri",
+    name: "Neela Bansuri",
+    mood: "Ultramarine blue and bright yellow with pink. A brighter take on Krishna blue.",
+    tokens: palette({ field: "#15106b", primary: "#472ff7", button: "#f3f16a", accent: "#d92a63", peacock: "#167f96", paper: "#f6f7ff" }),
+  },
+);
+
 export function themeTokens(key: string, custom?: CustomTheme | null): ThemeTokens {
   if (key === "custom") return customTokens(custom ?? DEFAULT_CUSTOM);
   return THEMES.find((x) => x.key === key)?.tokens ?? {};
