@@ -182,7 +182,7 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
                         </li>
                       ))}
                     </ul>
-                    <Link href="/shop" className="vv-btn mt-5 inline-flex h-12 items-center gap-1.5 rounded-[var(--radius-button)] bg-royal px-6 text-base font-bold text-white transition-colors hover:bg-shyam hover:text-white">
+                    <Link href="/shop" className="mt-4 inline-flex items-center gap-1 py-1 text-[1.0625rem] font-bold text-royal underline-offset-4 hover:underline">
                       {copy.shopAll} <ChevronRight className="size-5" aria-hidden />
                     </Link>
                   </div>
@@ -295,10 +295,10 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
           <div className="space-y-6 px-4 pt-5">
             {/* Sets and single items as bold colour tiles */}
             <section>
-              <div className="mb-2.5 flex items-baseline justify-between">
+              <div className="mb-2 flex items-center justify-between">
                 <p className="vv-drawer-kicker">{copy.byType}</p>
-                <Link href="/shop" className="inline-flex items-center gap-0.5 text-sm font-bold text-royal">
-                  {copy.shopAll} <ChevronRight className="size-4" aria-hidden />
+                <Link href="/shop" className="-mr-1 inline-flex min-h-11 items-center gap-1 px-1 text-base font-bold text-royal">
+                  {copy.shopAll} <ChevronRight className="size-5" aria-hidden />
                 </Link>
               </div>
               <ul className="grid grid-cols-2 gap-2.5">

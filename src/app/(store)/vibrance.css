@@ -8,9 +8,9 @@
  */
 .home-page { --vv-band-pad: calc(clamp(56px, 6vw, 96px) * var(--section-scale, 1)); }
 
-/* Top ribbon: main → accent → peacock */
+/* Top ribbon: two colours only (main → accent), both deepened with the theme's dark colour so white text reads well */
 :where([data-s="ribbon"]) {
-  background-image: linear-gradient(90deg, var(--color-royal), var(--color-gulal) 50%, var(--color-peacock));
+  background-image: linear-gradient(90deg, color-mix(in oklab, var(--color-royal) 72%, var(--color-shyam)), color-mix(in oklab, var(--color-gulal) 66%, var(--color-shyam)));
 }
 
 /* Dark bands (dharma band, page title bands, footer): the deep colour with glows of the other colours */
