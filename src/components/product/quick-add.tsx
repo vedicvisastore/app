@@ -19,7 +19,7 @@ export function QuickAdd({ productId, disabled, name }: { productId: number; dis
       aria-label={`Add ${name} to cart`}
       className={cn(
         "grid size-10 shrink-0 place-items-center rounded-full border-[1.5px] transition-colors disabled:opacity-30",
-        done ? "border-mor bg-mor text-white" : "border-ink/15 text-ink hover:border-royal hover:bg-royal hover:text-white",
+        done ? "border-mor bg-mor text-white" : "border-gold bg-gold text-shyam hover:border-gulal hover:bg-gulal hover:text-white",
       )}
     >
       {done ? <Check className="size-4" /> : <Plus className="size-4" />}

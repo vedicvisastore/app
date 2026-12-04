@@ -75,7 +75,7 @@ export function HomePicks({ best, offers, fresh, chips }: { best: CardProduct[];
               }}
               className={cn(
                 "flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-sm whitespace-nowrap transition-colors",
-                tab === t.key ? "border-shyam bg-shyam text-on-shyam" : "border-line text-ink-soft hover:border-ink hover:text-ink",
+                tab === t.key ? "border-royal bg-royal text-white" : "border-line bg-paper/70 text-ink-soft hover:border-ink hover:text-ink",
               )}
             >
               <t.icon className="size-4" aria-hidden />

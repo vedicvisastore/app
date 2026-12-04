@@ -30,7 +30,7 @@ export function ProductGrid({ children }: { children: React.ReactNode }) {
 
 export function SectionTitle({ children, aside }: { children: React.ReactNode; aside?: React.ReactNode }) {
   return (
-    <div className="mb-8 flex flex-wrap items-end justify-between gap-3 border-b border-line pb-4">
+    <div className="vv-section-title mb-8 flex flex-wrap items-end justify-between gap-3 border-b border-line pb-4">
       <h2 className="vv-reveal text-[length:clamp(1.75rem,2vw+1rem,2.5rem)]">{children}</h2>
       {aside}
     </div>

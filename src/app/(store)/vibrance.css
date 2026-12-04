@@ -1,0 +1,58 @@
+/*
+ * Colour rhythm (owner, 2026-12-04: "it looks monochrome"). Every theme has five colours (deep band, main,
+ * button, accent, peacock); before this, the store showed only the deep band and white, so every theme read as
+ * one colour. These rules spread all of them over the page: tinted section bands that change colour as you
+ * scroll, colour glows in the dark bands, a three-colour ribbon and heading marks.
+ * All theme tokens, so every theme (and "your own colours") gets its own mix. Unlayered with :where(), so they
+ * beat Tailwind's layered utilities but lose to the visual editor's own section colours ([data-s] rules).
+ */
+.home-page { --vv-band-pad: calc(clamp(56px, 6vw, 96px) * var(--section-scale, 1)); }
+
+/* Top ribbon: main → accent → peacock */
+:where([data-s="ribbon"]) {
+  background-image: linear-gradient(90deg, var(--color-royal), var(--color-gulal) 50%, var(--color-peacock));
+}
+
+/* Dark bands (dharma band, page title bands, footer): the deep colour with glows of the other colours */
+:where([data-s="home.shloka"], [data-s="band"], [data-s="footer"]) {
+  background-image:
+    radial-gradient(55% 85% at 6% 0%, color-mix(in oklab, var(--color-royal) 60%, transparent), transparent 72%),
+    radial-gradient(45% 75% at 96% 100%, color-mix(in oklab, var(--color-gulal) 50%, transparent), transparent 72%),
+    radial-gradient(35% 60% at 62% 40%, color-mix(in oklab, var(--color-peacock) 28%, transparent), transparent 70%);
+}
+
+/* Home: each section its own soft tint, so the page changes colour as you scroll */
+.home-page :is([data-s="home.picks"], [data-s="home.cats"], [data-s="home.essentials"], [data-s="home.sets"], [data-s="home.shloka"], [data-s="home.follow"]) { margin-block: 0; }
+.home-page :where([data-s="home.picks"], [data-s="home.cats"], [data-s="home.essentials"], [data-s="home.sets"], [data-s="home.follow"]) { padding-bottom: var(--vv-band-pad); }
+/* The last band meets the footer */
+.home-page { margin-bottom: calc(-1 * var(--section-gap-s)); }
+.home-page :where([data-s="home.cats"], [data-s="home.essentials"], [data-s="home.follow"]) { padding-top: var(--vv-band-pad); }
+.home-page :where([data-s="home.picks"]) {
+  background-image: linear-gradient(180deg, var(--color-paper), color-mix(in oklab, var(--color-gold) 16%, var(--color-paper)) 55%, color-mix(in oklab, var(--color-gold) 22%, var(--color-paper)));
+}
+.home-page :where([data-s="home.cats"]) {
+  background-image: linear-gradient(135deg, color-mix(in oklab, var(--color-peacock) 16%, var(--color-paper)), color-mix(in oklab, var(--color-royal) 10%, var(--color-paper)));
+}
+.home-page :where([data-s="home.essentials"]) {
+  background-image: linear-gradient(135deg, color-mix(in oklab, var(--color-royal) 11%, var(--color-paper)), color-mix(in oklab, var(--color-gulal) 12%, var(--color-paper)));
+}
+.home-page :where([data-s="home.sets"]) {
+  background-image: linear-gradient(135deg, color-mix(in oklab, var(--color-gold) 22%, var(--color-paper)), color-mix(in oklab, var(--color-peacock) 13%, var(--color-paper)));
+}
+.home-page :where([data-s="home.follow"]) {
+  background-image: linear-gradient(135deg, color-mix(in oklab, var(--color-gulal) 12%, var(--color-paper)), color-mix(in oklab, var(--color-royal) 9%, var(--color-paper)));
+}
+/* The bands already separate the sections */
+.home-page .home-collection-ornament { display: none; }
+
+/* Section headings: a short three-colour mark under each */
+:where(.home-page section h2, .vv-section-title h2)::after {
+  content: "";
+  display: block;
+  width: 3.25rem;
+  height: 5px;
+  margin-top: 0.32em;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--color-gold), var(--color-gulal), var(--color-peacock));
+}
+:where(.home-page .home-philosophy h2)::after { display: none; }

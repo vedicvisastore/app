@@ -2,6 +2,7 @@ import { CartDrawer } from "@/components/cart/cart-drawer";
 import { Suspense } from "react";
 import { NavProgress } from "@/components/site/nav-progress";
 import "./motion.css";
+import "./vibrance.css";
 import { Footer } from "@/components/site/footer";
 import { Header } from "@/components/site/header";
 import { FramedNoScrollbar, PreviewScrollKeeper, VisualEditBridge } from "@/components/site/preview-scroll";
