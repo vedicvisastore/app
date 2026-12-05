@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Play } from "lucide-react";
 import { useRef, useState } from "react";
 import { ProductArt } from "@/components/ui";
 import { cn, isVideo } from "@/lib/utils";
+import { isResponsive, SIZES, smallOf, srcSetOf } from "@/lib/media";
 
 /** Photos and videos for one product: swipe on phones, thumbnails and arrows on desktop. */
 export function Gallery({ images, name, seed }: { images: string[]; name: string; seed: number }) {
@@ -43,7 +44,7 @@ export function Gallery({ images, name, seed }: { images: string[]; name: string
               <video key={src} src={src} className="h-full w-full shrink-0 snap-center object-cover" controls muted playsInline loop autoPlay={idx === 0} preload="metadata" aria-label={`${name} video`} />
             ) : (
               // eslint-disable-next-line @next/next/no-img-element
-              <img key={src} src={src} alt={idx === 0 ? name : `${name}, photo ${idx + 1}`} className="h-full w-full shrink-0 snap-center object-cover" loading={idx === 0 ? "eager" : "lazy"} fetchPriority={idx === 0 ? "high" : undefined} />
+              <img key={src} src={src} srcSet={srcSetOf(src)} sizes={srcSetOf(src) ? SIZES.half : undefined} alt={idx === 0 ? name : `${name}, photo ${idx + 1}`} className="h-full w-full shrink-0 snap-center object-cover" loading={idx === 0 ? "eager" : "lazy"} fetchPriority={idx === 0 ? "high" : undefined} />
             ),
           )}
         </div>
@@ -82,7 +83,7 @@ export function Gallery({ images, name, seed }: { images: string[]; name: string
                 </>
               ) : (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={src} alt="" className="h-full w-full object-cover" loading="lazy" />
+                <img src={isResponsive(src) ? smallOf(src) : src} alt="" className="h-full w-full object-cover" loading="lazy" />
               )}
             </button>
           ))}

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { cn, inr, isVideo, pctOff } from "@/lib/utils";
+import { SIZES, srcSetOf } from "@/lib/media";
 
 type BtnProps = {
   variant?: "primary" | "outline" | "ghost" | "gold" | "danger";
@@ -69,10 +70,12 @@ export function ProductArt({ name, seed, className }: { name: string; seed: numb
   );
 }
 
-export function Media({ src, alt, className, priority, poster }: { src: string; alt: string; className?: string; priority?: boolean; poster?: string }) {
+/** Photo or video. Photos in two sizes (lib/media.ts) get a srcset; `sizes` defaults to a product-card slot. */
+export function Media({ src, alt, className, priority, poster, sizes = SIZES.card }: { src: string; alt: string; className?: string; priority?: boolean; poster?: string; sizes?: string }) {
   if (isVideo(src)) return <video src={src} className={className} muted loop playsInline autoPlay preload="metadata" aria-label={alt} poster={poster} />;
+  const srcSet = srcSetOf(src);
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt={alt} className={className} loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : undefined} decoding="async" />;
+  return <img src={src} srcSet={srcSet} sizes={srcSet ? sizes : undefined} alt={alt} className={className} loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : undefined} decoding="async" />;
 }
 
 export function Badge({ children, tone = "sky", className }: { children: React.ReactNode; tone?: "sky" | "gulal" | "haldi" | "mor" | "ink"; className?: string }) {

@@ -46,7 +46,7 @@ export default async function FestivalPage({ params }: { params: Params }) {
           </div>
           {f.image && (
             <div className="arch mx-auto aspect-[4/5] w-full max-w-xs overflow-hidden md:max-w-sm">
-              <Media src={f.image} alt={f.name} priority className="size-full object-cover" />
+              <Media src={f.image} alt={f.name} priority sizes="100vw" className="size-full object-cover" />
             </div>
           )}
         </Container>

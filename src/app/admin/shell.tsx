@@ -100,7 +100,7 @@ export function AdminShell({ email, children }: { email: string; children: React
       <div className="min-h-dvh bg-paper-2 lg:grid lg:grid-cols-[248px_1fr]">
         <aside className="sticky top-0 hidden h-dvh flex-col gap-5 overflow-y-auto border-r border-line bg-paper p-4 lg:flex">
           <Link href="/admin" className="flex items-center gap-2 px-2 pt-2">
-            <Image src="/brand/logo.png" alt="VedicVisa" width={900} height={591} className="h-12 w-auto" />
+            <Image src="/brand/logo.webp" alt="VedicVisa" width={900} height={591} className="h-12 w-auto" />
             <span className="rounded-md bg-sky px-1.5 py-0.5 text-[11px] font-semibold text-ink-soft">Admin</span>
           </Link>
           {nav}
@@ -109,7 +109,7 @@ export function AdminShell({ email, children }: { email: string; children: React
           <button onClick={() => setOpen(true)} className="grid size-10 place-items-center rounded-full hover:bg-sky" aria-label="Open admin menu">
             <Menu className="size-5" />
           </button>
-          <Image src="/brand/logo.png" alt="VedicVisa" width={900} height={591} className="h-9 w-auto" />
+          <Image src="/brand/logo.webp" alt="VedicVisa" width={900} height={591} className="h-9 w-auto" />
           <span className="w-10" />
         </header>
         {open && (

@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { srcSetOf } from "@/lib/media";
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -294,11 +295,11 @@ function Photo({ p, eager }: { p: BannerProduct; eager: boolean }) {
       {!p.image ? (
         <ProductArt name={p.name} seed={p.id} />
       ) : isVideo(p.image) ? (
-        <Media src={p.image} alt={p.name} className="h-full w-full object-cover" />
+        <Media src={p.image} alt={p.name} sizes="(min-width: 900px) 30vw, 60vw" className="h-full w-full object-cover" />
       ) : (
         // Not lazy: slides start off-screen and lazy images would pop in mid-slide. Only the first is high priority.
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={p.image} alt={p.name} loading="eager" fetchPriority={eager ? "high" : "low"} className="h-full w-full object-cover" />
+        <img src={p.image} srcSet={srcSetOf(p.image)} sizes={srcSetOf(p.image) ? "(min-width: 900px) 30vw, 60vw" : undefined} alt={p.name} loading="eager" fetchPriority={eager ? "high" : "low"} className="h-full w-full object-cover" />
       )}
     </Link>
   );

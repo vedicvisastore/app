@@ -20,7 +20,7 @@ import { transitionOrder } from "./order-transition";
 import { markOrderPaid } from "./orders";
 import { verifyWebhookSignature } from "./razorpay";
 import { appRouter } from "./root";
-import { ALLOWED_MEDIA, mediaBucket, mediaKey } from "./storage";
+import { ALLOWED_MEDIA, mediaBucket, mediaKey, smallKey } from "./storage";
 import { createContext } from "./trpc";
 import { hit, LIMITS } from "./rate-limit";
 import { processStockAlerts, unsubscribeAlert } from "./stock-alerts";
@@ -186,22 +186,26 @@ async function localUpload(req: Request, db: DB) {
   if (user?.role !== "admin") return json({ error: "Admins only" }, 403);
   const type = (req.headers.get("content-type") ?? "").split(";")[0].trim();
   const size = Number(req.headers.get("content-length") ?? 0);
-  const name = new URL(req.url).searchParams.get("name") ?? "file";
+  const q = new URL(req.url).searchParams;
+  const name = q.get("name") ?? "file";
   const maxMb = ALLOWED_MEDIA[type];
   if (!maxMb) return json({ error: "Upload JPG, PNG, WebP, AVIF, GIF, MP4, WebM or MOV files." }, 400);
   if (!size || size > maxMb * 1024 * 1024) return json({ error: `That file is over ${maxMb} MB.` }, 400);
   if (!req.body) return json({ error: "No file" }, 400);
-  const key = mediaKey(name);
+  // ?responsive=1: the big WebP of a shrunk photo; ?smallOf=<its key>: the 640 px copy stored beside it.
+  const smallOf = q.get("smallOf");
+  const key = smallOf ? smallKey(smallOf) : mediaKey(name, q.get("responsive") === "1" && type === "image/webp");
+  if (!key || (smallOf && type !== "image/webp")) return json({ error: "Bad upload" }, 400);
   const bucket = mediaBucket();
   const publicUrl = env.r2().publicUrl;
   if (bucket && publicUrl) {
     await bucket.put(key, req.body, { httpMetadata: { contentType: type, cacheControl: "public, max-age=31536000, immutable" } });
-    return json({ url: `${publicUrl}/${key}` });
+    return json({ url: `${publicUrl}/${key}`, key });
   }
   if (env.isProd) return json({ error: "Media storage isn't set up." }, 500);
   const { mkdir, writeFile } = await import("node:fs/promises");
   const dir = `${process.cwd()}/public/uploads/${key.split("/").slice(0, -1).join("/")}`;
   await mkdir(dir, { recursive: true });
   await writeFile(`${process.cwd()}/public/uploads/${key}`, Buffer.from(await req.arrayBuffer()));
-  return json({ url: `/uploads/${key}` });
+  return json({ url: `/uploads/${key}`, key });
 }

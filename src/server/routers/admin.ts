@@ -465,7 +465,7 @@ export const adminRouter = router({
 
   // ── Media (Cloudflare R2) ──────────────────────────────
   presignUpload: adminProcedure
-    .input(z.object({ filename: z.string().max(200), contentType: z.string(), size: z.number().int().positive() }))
+    .input(z.object({ filename: z.string().max(200), contentType: z.string(), size: z.number().int().positive(), responsive: z.boolean().optional() }))
     .mutation(async ({ input }) => {
       const maxMb = ALLOWED_MEDIA[input.contentType];
       if (!maxMb) throw new TRPCError({ code: "BAD_REQUEST", message: "Upload JPG, PNG, WebP, AVIF, GIF, MP4, WebM or MOV files." });
@@ -476,7 +476,7 @@ export const adminRouter = router({
         if (env.isProd) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Media storage isn't set up (R2_PUBLIC_URL or the bucket binding is missing)." });
         return { mode: "local" as const };
       }
-      return { mode: "r2" as const, ...(await presignUpload(input.filename, input.contentType)) };
+      return { mode: "r2" as const, ...(await presignUpload(input.filename, input.contentType, input.responsive === true && input.contentType === "image/webp")) };
     }),
 
   // ── Categories ─────────────────────────────────────────

@@ -259,6 +259,13 @@ export function designCss(input: Design): string {
 }
 
 /** Google Fonts stylesheet for the fonts this design uses (null when only the built-in fonts are used). */
+/** Is Satoshi (served by Fontshare, not Google) used anywhere? Body text falls back to it. */
+export function usesSatoshi(input: Design): boolean {
+  const d = cleanDesign(input);
+  if (!d.fonts?.body || d.fonts.body === "satoshi" || d.fonts.display === "satoshi") return true;
+  return Object.values(d.blocks ?? {}).some((s) => s?.headingFont === "satoshi" || s?.bodyFont === "satoshi");
+}
+
 export function designFontsHref(input: Design): string | null {
   const d = cleanDesign(input);
   const keys = new Set<FontKey>();

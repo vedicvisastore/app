@@ -8,6 +8,7 @@ import { Button, Media, ProductArt, Spinner , PageLoader } from "@/components/ui
 import { Select } from "@/components/select";
 import type { ProductKind, Visibility } from "@/db/schema";
 import { useTRPC } from "@/lib/trpc/client";
+import { useUploadFile } from "../../_upload";
 import { skuBase } from "@/lib/sku";
 import { parseVideo } from "@/lib/video-embed";
 import { FAQ_A_MAX, FAQ_LIMIT, FAQ_Q_MAX, type Faq } from "@/lib/rich-text";
@@ -50,13 +51,12 @@ const blank = (kind: ProductKind): FormState => ({
 });
 
 function MediaUploader({ images, onChange }: { images: string[]; onChange: (imgs: string[]) => void }) {
-  const trpc = useTRPC();
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(0);
   const [drag, setDrag] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
-  const presign = useMutation(trpc.admin.presignUpload.mutationOptions());
+  const uploadFile = useUploadFile();
 
   async function upload(files: FileList | null) {
     if (!files?.length) return;
@@ -64,17 +64,7 @@ function MediaUploader({ images, onChange }: { images: string[]; onChange: (imgs
     setBusy(files.length);
     for (const file of Array.from(files)) {
       try {
-        const p = await presign.mutateAsync({ filename: file.name, contentType: file.type, size: file.size });
-        if (p.mode === "r2") {
-          const res = await fetch(p.uploadUrl, { method: "PUT", body: file, headers: p.headers });
-          if (!res.ok) throw new Error(`R2 upload failed (${res.status}). Check the bucket's CORS settings.`);
-          added.push(p.publicUrl);
-        } else {
-          const res = await fetch(`/api/upload?name=${encodeURIComponent(file.name)}`, { method: "POST", body: file, headers: { "Content-Type": file.type } });
-          const j = (await res.json()) as { url?: string; error?: string };
-          if (!res.ok || !j.url) throw new Error(j.error ?? "Upload failed");
-          added.push(j.url);
-        }
+        added.push(await uploadFile(file));
       } catch (e) {
         toast(`${file.name}: ${(e as Error).message}`, "error");
       }

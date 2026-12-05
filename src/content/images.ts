@@ -4,7 +4,7 @@
  * and the painted banner scenes are not here on purpose: products are positioned on their stone steps.
  */
 export const IMAGE_SLOTS = {
-  "brand.logo": { label: "Logo", where: "Header, phone menu, banner, page-not-found", value: "/brand/logo.png", hint: "PNG with a see-through background works best, about 900 × 590." },
+  "brand.logo": { label: "Logo", where: "Header, phone menu, banner, page-not-found", value: "/brand/logo.webp", hint: "PNG with a see-through background works best, about 900 × 590." },
   "brand.logoRound": { label: "Round logo", where: "Footer", value: "/brand/logo-round.jpg", hint: "Square picture; it is shown in a circle." },
   "home.templeArt": { label: "Home painting", where: "Home page, beside the shloka", value: "/brand/hero-temple.jpg", hint: "Tall picture (4 : 5), shown inside the temple arch." },
   "about.art": { label: "Our story painting", where: "Our story page", value: "/brand/hero-temple.jpg", hint: "Tall picture (4 : 5), shown inside the temple arch." },

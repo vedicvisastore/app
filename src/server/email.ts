@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { smallOf } from "@/lib/media";
 import type { DB } from "@/db/connect";
 import { orderItems, orders } from "@/db/schema";
 import { INDIA_POST_TRACK_URL, inr } from "@/lib/utils";
@@ -88,7 +89,7 @@ export async function alertEmail(
       : a.n === 2
         ? `<b>${esc(a.name)}</b> is still in stock, in case you missed our last email.`
         : `This is our last reminder: <b>${esc(a.name)}</b> is in stock now. Popular items can sell out again quickly.`;
-  const img = a.image && /^https:\/\//.test(a.image) ? `<p><img src="${esc(a.image)}" alt="${esc(a.name)}" width="220" style="border-radius:14px;max-width:100%"></p>` : "";
+  const img = a.image && /^https:\/\//.test(a.image) ? `<p><img src="${esc(smallOf(a.image))}" alt="${esc(a.name)}" width="220" style="border-radius:14px;max-width:100%"></p>` : "";
   return sendEmail(
     to,
     subject,
