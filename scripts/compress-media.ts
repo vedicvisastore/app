@@ -85,7 +85,13 @@ async function main() {
     const w = where(u)!;
     try {
       const orig = await load(u, w);
-      const [big, small] = await Promise.all([webp(orig, 1600, 90), webp(orig, 640, 82)]);
+      let [big, small] = await Promise.all([webp(orig, 1600, 90), webp(orig, 640, 82)]);
+      // Already well compressed: try the card quality for the big copy too; tiny files that still don't shrink stay as they are.
+      if (big.length >= orig.length * 0.9) big = await webp(orig, 1600, 82);
+      if (big.length >= orig.length * 0.9 && orig.length < 300 * 1024) {
+        console.log(`${String(i + 1).padStart(3)}/${todo.length} ${kb(orig.length).padStart(8)}   already small, kept  ${u.split("/").pop()}`);
+        continue;
+      }
       before += orig.length;
       afterBig += big.length;
       afterSmall += small.length;
