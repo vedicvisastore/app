@@ -102,3 +102,50 @@ export async function alertEmail(
     { "List-Unsubscribe": `<${a.unsubscribePost}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
   );
 }
+
+const paragraphs = (t: string) => esc(t).replace(/\r?\n/g, "<br>");
+
+/** To the shopper when we reply to their ticket. */
+export function ticketReplyEmail(to: string, t: { id: number; subject: string; body: string; name: string | null; closed: boolean }) {
+  return sendEmail(
+    to,
+    `Reply to your ticket #${t.id}: ${t.subject}`,
+    shell(
+      `<p style="font-size:17px">Hare Krishna${t.name ? `, ${esc(t.name.split(" ")[0])}` : ""}! We've replied to your ticket.</p>
+      <div style="background:#f1f5fb;border-radius:14px;padding:16px 18px;font-size:15px">${paragraphs(t.body)}</div>
+      ${t.closed ? `<p style="font-size:14px;color:#4a5687">We've marked this ticket as solved. Reply on the ticket page if you still need help and it opens again.</p>` : ""}
+      <p><a href="${env.siteUrl()}/account/support/${t.id}" style="display:inline-block;background:#1f3fbf;color:#fff;padding:10px 20px;border-radius:999px;text-decoration:none;font-weight:600">View and reply</a></p>
+      <p style="font-size:13px;color:#7c86ad">Please reply on the ticket page, not to this email.</p>`,
+      "You're receiving this because you raised a support ticket at VedicVisa.",
+    ),
+  );
+}
+
+/** Hourly copy of new ticket messages to the support inbox (src/server/support.ts sendTicketCopies). */
+export function ticketCopyEmail(
+  to: string,
+  groups: { no: string; id: number; subject: string; status: string; customer: string; messages: { author: "customer" | "admin"; body: string; at: Date }[] }[],
+) {
+  const n = groups.reduce((s, g) => s + g.messages.length, 0);
+  const when = (d: Date) => d.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  const admin = process.env.ADMIN_HOST ? `https://${process.env.ADMIN_HOST}` : `${env.siteUrl()}/admin`;
+  const body = groups
+    .map(
+      (g) => `<div style="border-top:1px solid #dbe5ef;padding-top:14px;margin-top:14px">
+      <p style="margin:0;font-weight:700">Ticket ${esc(g.no)}: ${esc(g.subject)} <span style="font-weight:400;color:#7c86ad">(${esc(g.status)})</span></p>
+      <p style="margin:2px 0 10px;font-size:13px;color:#4a5687">${esc(g.customer)}</p>
+      ${g.messages
+        .map(
+          (m) => `<p style="margin:10px 0 2px;font-size:12px;color:#7c86ad">${m.author === "admin" ? "VedicVisa replied" : "Customer wrote"} · ${esc(when(m.at))}</p>
+      <div style="background:${m.author === "admin" ? "#eef7f1" : "#f1f5fb"};border-radius:12px;padding:10px 14px;font-size:14px">${paragraphs(m.body)}</div>`,
+        )
+        .join("")}
+      <p style="font-size:13px"><a href="${admin}/support/${g.id}" style="color:#1f3fbf">Open in admin</a></p></div>`,
+    )
+    .join("");
+  return sendEmail(
+    to,
+    `Support tickets: ${n} new message${n === 1 ? "" : "s"} in ${groups.length} ticket${groups.length === 1 ? "" : "s"}`,
+    shell(`<p style="font-size:16px">Copy of new support messages since the last email.</p>${body}`, "Hourly copy of VedicVisa support tickets. Change the address in Admin → Settings."),
+  );
+}

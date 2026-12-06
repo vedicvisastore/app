@@ -41,6 +41,7 @@ import { getSettings, saveSettings } from "../settings";
 import { productSalesDetail, productSalesTable } from "../product-analytics";
 import { clearEditCookie, clearPreviewCookie, editCookie, encodePreview, previewCookie } from "../content-preview";
 import { moveStock, setStock } from "../stock";
+import { restockReport } from "../restock";
 import { businessInfo, invoiceData, labelData } from "../documents";
 import { ALLOWED_MEDIA, deleteMedia, mediaBucket, presignUpload } from "../storage";
 import { adminProcedure, protectedProcedure, router } from "../trpc";
@@ -153,7 +154,7 @@ export const adminRouter = router({
       const [r] = await db.select({ total: sum(orders.total).mapWith(Number), n: count() }).from(orders).where(and(paid, gte(orders.paidAt, since)));
       return { total: r.total ?? 0, orders: r.n };
     };
-    const [today, week, month, byStatus, recent, top, singles] = await Promise.all([
+    const [today, week, month, byStatus, recent, top] = await Promise.all([
       revenue(new Date(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) + "T00:00:00+05:30")),
       revenue(day(7)),
       revenue(day(30)),
@@ -167,9 +168,8 @@ export const adminRouter = router({
         .groupBy(orderItems.name)
         .orderBy(desc(sum(orderItems.qty)))
         .limit(6),
-      db.select({ id: products.id, name: sql<string>`coalesce(${products.adminName}, ${products.name})`, stock: products.stock, visibility: products.visibility }).from(products).where(and(eq(products.kind, "single"), isNotNull(products.stock), sql`${products.stock} <= 5`)).orderBy(products.stock).limit(12),
     ]);
-    return { today, week, month, byStatus: Object.fromEntries(byStatus.map((s) => [s.status, s.n])) as Record<string, number>, recent, top, lowStock: singles };
+    return { today, week, month, byStatus: Object.fromEntries(byStatus.map((s) => [s.status, s.n])) as Record<string, number>, recent, top };
   }),
 
   // ── Products & bundles ─────────────────────────────────
@@ -191,7 +191,7 @@ export const adminRouter = router({
       const ids = rows.map((r) => r.p.id);
       const comps = ids.length
         ? await ctx.db
-            .select({ bundleId: bundleItems.bundleId, productId: bundleItems.productId, qty: bundleItems.qty, name: sql<string>`coalesce(${products.adminName}, ${products.name})`, cost: products.cost, price: products.price, visibility: products.visibility })
+            .select({ bundleId: bundleItems.bundleId, productId: bundleItems.productId, qty: bundleItems.qty, name: sql<string>`coalesce(${products.adminName}, ${products.name})`, cost: products.cost, price: products.price, visibility: products.visibility, stock: products.stock })
             .from(bundleItems)
             .innerJoin(products, eq(products.id, bundleItems.productId))
             .where(or(inArray(bundleItems.bundleId, ids), inArray(bundleItems.productId, ids)))
@@ -205,6 +205,8 @@ export const adminRouter = router({
           categoryName: catName,
           available: avail.get(p.id) ?? null,
           components: mine,
+          /** Items that stop this box from being packed right now. */
+          shortItems: mine.filter((c) => c.stock != null && c.stock < c.qty).map((c) => ({ id: c.productId, name: c.name, stock: Math.max(0, c.stock ?? 0) })),
           componentCost: mine.reduce((s, c) => s + c.cost * c.qty, 0),
           componentValue: mine.filter((c) => c.visibility === "public").reduce((s, c) => s + c.price * c.qty, 0),
           inBundles: comps.filter((c) => c.productId === p.id).map((c) => bundleNames.get(c.bundleId)).filter(Boolean) as string[],
@@ -462,6 +464,11 @@ export const adminRouter = router({
       if (delta > 0) await nudgeAlerts(ctx.db);
       return mv;
     }),
+
+  /** Items to refill (sold out / running low) with the boxes they stop. Admin → Restock. */
+  restock: adminProcedure.query(({ ctx }) => restockReport(ctx.db)),
+  /** Sidebar badge: items that stop something from selling. */
+  restockCount: adminProcedure.query(async ({ ctx }) => (await restockReport(ctx.db)).soldOut.length),
 
   // ── Media (Cloudflare R2) ──────────────────────────────
   presignUpload: adminProcedure
@@ -979,6 +986,7 @@ export const adminRouter = router({
         businessName: z.string().trim().max(120).optional(),
         businessAddress: z.string().trim().max(400).optional(),
         businessPhone: z.string().trim().max(20).optional(),
+        ticketCopyEmail: z.union([z.literal(""), z.email("Enter a valid email for ticket copies")]).optional(),
         gstin: z
           .string()
           .trim()

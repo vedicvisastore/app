@@ -71,6 +71,13 @@
       "when": 1796408564045,
       "tag": "0009_product_videos",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796456797524,
+      "tag": "0010_support_tickets",
+      "breakpoints": true
     }
   ]
 }

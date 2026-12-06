@@ -8,26 +8,34 @@ import { AddressBook } from "./address-book";
 import { LogoutButton } from "./logout-button";
 import { ProfileForm } from "./profile-form";
 import { StatusPill } from "./status-pill";
+import { SupportTickets } from "./support-tickets";
+import { getSite } from "@/server/site-config";
 
 export const metadata: Metadata = { title: "Your account" };
 
-const TABS = ["orders", "addresses", "details"] as const;
+const TABS = ["orders", "addresses", "details", "support"] as const;
 type Tab = (typeof TABS)[number];
 
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; new?: string; order?: string }>;
 }) {
   const sp = await searchParams;
   const tab: Tab = TABS.find((t) => t === sp.tab) ?? "orders";
   const trpc = await api();
   const me = await trpc.auth.me();
-  if (!me) redirect("/login?next=/account");
-  const [orders, addresses] = await Promise.all([
+  if (!me) {
+    const back = new URLSearchParams(Object.entries(sp).filter((e): e is [string, string] => typeof e[1] === "string"));
+    redirect(`/login?next=${encodeURIComponent(`/account${back.size ? `?${back}` : ""}`)}`);
+  }
+  const [orders, addresses, tickets, { content }] = await Promise.all([
     trpc.account.orders(),
     trpc.account.addresses(),
+    trpc.support.list(),
+    getSite(),
   ]);
+  const openTickets = tickets.filter((t) => t.status !== "closed").length;
 
   return (
     <Container className="pt-10">
@@ -48,6 +56,7 @@ export default async function AccountPage({
         {(
           [
             ["orders", "Orders", orders.length],
+            ["support", content.support.tab, openTickets],
             ["addresses", "Addresses", addresses.length],
             ["details", "Personal details", 0],
           ] as const
@@ -162,6 +171,18 @@ export default async function AccountPage({
             Personal details
           </h2>
           <ProfileForm name={me.name} phone={me.phone} email={me.email} />
+        </section>
+      )}
+      {tab === "support" && (
+        <section className="mt-8" id="support" aria-labelledby="support-h">
+          <h2 id="support-h" className="sr-only">
+            {content.support.tab}
+          </h2>
+          <SupportTickets
+            tickets={tickets}
+            orders={orders.filter((o) => o.status !== "pending_payment").map((o) => ({ number: o.number, createdAt: o.createdAt }))}
+            start={sp.new ? { order: sp.order } : undefined}
+          />
         </section>
       )}
     </Container>

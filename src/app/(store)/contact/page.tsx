@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Clock, Mail, PackageSearch, Phone, ShieldCheck } from "lucide-react";
+import { Clock, Mail, MessageCircleQuestion, PackageSearch, Phone, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { PageIntro } from "@/components/site/page-intro";
 import { InstagramIcon } from "@/components/site/social";
@@ -42,6 +42,13 @@ export default async function ContactPage() {
           </p>
         </div>
         <div className="space-y-3">
+          <Link href="/account?tab=support&new=1" className="flex gap-4 rounded-2xl bg-sky p-5 transition-transform hover:-translate-y-0.5">
+            <MessageCircleQuestion className="mt-0.5 size-6 shrink-0 text-royal" aria-hidden />
+            <span>
+              <span className="block font-bold">{content.support.contactTitle}</span>
+              <span className="text-sm text-ink-soft">{content.support.contactBody}</span>
+            </span>
+          </Link>
           <Link href="/track" className="flex gap-4 rounded-2xl bg-mor-soft p-5 transition-transform hover:-translate-y-0.5">
             <PackageSearch className="mt-0.5 size-6 shrink-0 text-mor" aria-hidden />
             <span>

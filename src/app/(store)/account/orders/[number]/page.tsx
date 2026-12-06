@@ -1,12 +1,13 @@
 import { TRPCError } from "@trpc/server";
 import { PetalShower } from "@/components/site/ornaments";
-import { Check, ExternalLink } from "lucide-react";
+import { Check, ExternalLink, MessageCircleQuestion } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Container, Media, ProductArt } from "@/components/ui";
 import { cn, formatDate, INDIA_POST_TRACK_URL, inr, ORDER_STATUS_LABEL } from "@/lib/utils";
 import { api } from "@/server/caller";
+import { getSite } from "@/server/site-config";
 import { CopyButton } from "./copy-button";
 import { InvoiceButton } from "./invoice-button";
 
@@ -25,6 +26,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
     throw e;
   });
   if (!o) notFound();
+  const { content } = await getSite();
 
   const stepIdx = STEPS.indexOf(o.status as (typeof STEPS)[number]);
   const cancelled = o.status === "cancelled" || o.status === "refunded";
@@ -136,6 +138,11 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
             <div className="flex justify-between border-t border-line pt-2 text-base font-bold"><dt>Paid</dt><dd className="tabular-nums">{inr(o.total)}</dd></div>
           </dl>
           {o.paidAt && !cancelled && <InvoiceButton number={o.number} />}
+          {o.status !== "pending_payment" && (
+            <Link href={`/account?tab=support&new=1&order=${o.number}`} className="flex items-center gap-2 text-sm font-bold text-royal hover:underline">
+              <MessageCircleQuestion className="size-4" aria-hidden /> {content.support.orderHelp}
+            </Link>
+          )}
         </aside>
       </div>
     </Container>

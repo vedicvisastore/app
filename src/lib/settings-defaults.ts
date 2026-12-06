@@ -37,6 +37,8 @@ export type StoreSettings = {
   gstin: string;
   /** Sender phone on invoices and shipping labels (India Post wants the sender's mobile). Empty = support phone. */
   businessPhone: string;
+  /** Inbox that gets an hourly copy of new support-ticket messages. Empty = no copies. */
+  ticketCopyEmail: string;
 };
 
 export const DEFAULT_SETTINGS: StoreSettings = {
@@ -58,6 +60,7 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   businessAddress: "E-127, Shastri Nagar\nAjmer, Rajasthan - 305001",
   gstin: "",
   businessPhone: "+91 9468911388",
+  ticketCopyEmail: "support@vedicvisa.com",
 };
 
 /** Accepts a handle (@vedicvisa) or a full URL and returns a safe https link, or null. */

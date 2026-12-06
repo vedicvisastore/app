@@ -4,7 +4,7 @@
  *   /api/webhooks/razorpay            Razorpay payment webhooks
  *   /api/webhooks/shipping/:provider  Generic shipping webhooks (Shiprocket etc., future)
  *   /api/upload                       Admin media upload (streams into the bound R2 bucket on Workers; public/uploads in dev)
- *   /api/cron/alerts                  Back-in-stock mails (Worker cron, hourly; keyed with AUTH_SECRET)
+ *   /api/cron/alerts                  Back-in-stock mails + hourly support-ticket copy (Worker cron; keyed with AUTH_SECRET)
  *   /api/alerts/unsubscribe?t=        One-click unsubscribe from back-in-stock mails (List-Unsubscribe-Post)
  *   /api/health
  * Mounted by Next.js (src/app/api/[...path]/route.ts), Cloudflare Workers, or the standalone Node server.
@@ -24,6 +24,7 @@ import { ALLOWED_MEDIA, mediaBucket, mediaKey, smallKey } from "./storage";
 import { createContext } from "./trpc";
 import { hit, LIMITS } from "./rate-limit";
 import { processStockAlerts, unsubscribeAlert } from "./stock-alerts";
+import { sendTicketCopies } from "./support";
 
 /** Key the Worker cron sends to /api/cron/alerts: derived from AUTH_SECRET, so no extra secret to manage. */
 export async function cronKey() {
@@ -76,7 +77,8 @@ export async function handleApi(req: Request, db: DB): Promise<Response> {
   if (path === "/api/health") return json({ ok: true });
   if (path === "/api/cron/alerts" && req.method === "POST") {
     if (req.headers.get("x-cron-key") !== (await cronKey())) return json({ error: "Forbidden" }, 403);
-    return json(await processStockAlerts(db));
+    const [alerts, tickets] = await Promise.all([processStockAlerts(db), sendTicketCopies(db).catch((e) => (console.warn("ticket copies", e), { copied: 0 }))]);
+    return json({ ...alerts, ticketCopies: tickets.copied });
   }
   if (path === "/api/alerts/unsubscribe" && req.method === "POST") {
     const r = await unsubscribeAlert(db, url.searchParams.get("t") ?? "");

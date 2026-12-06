@@ -9,6 +9,9 @@ import { filterProducts, listStoreProducts, liveDiscounts, liveGroups, productDe
 import { festivalPage, liveFestivals } from "../festivals";
 import { env } from "../env";
 import { enforce, LIMITS } from "../rate-limit";
+import { createTicket, customerReply, getTicket, myTickets, setTicketStatus, TicketError } from "../support";
+import { TICKET_BODY_MAX } from "@/lib/support";
+import { TICKET_TOPICS } from "@/db/schema";
 import { googleConfigured } from "../google";
 import { createPendingOrder, expireStaleOrders, markOrderPaid } from "../orders";
 import { quoteCart } from "../pricing";
@@ -382,5 +385,37 @@ export const alertsRouter = router({
   unsubscribe: publicProcedure.input(z.object({ token: z.string().min(10).max(64) })).mutation(async ({ ctx, input }) => {
     await enforce(LIMITS.alertIp, ctx.ip);
     return unsubscribeAlert(ctx.db, input.token);
+  }),
+});
+
+const ticketBody = z.string().trim().min(5, "Please write a little more so we can help.").max(TICKET_BODY_MAX);
+const asBadRequest = (e: unknown): never => {
+  if (e instanceof TicketError) throw new TRPCError({ code: "BAD_REQUEST", message: e.message });
+  throw e;
+};
+
+/** Support tickets for logged-in shoppers (src/server/support.ts). */
+export const supportRouter = router({
+  list: protectedProcedure.query(({ ctx }) => myTickets(ctx.db, ctx.user.id)),
+  get: protectedProcedure.input(z.object({ id: z.number().int() })).query(async ({ ctx, input }) => {
+    const t = await getTicket(ctx.db, input.id, ctx.user.id);
+    if (!t) throw new TRPCError({ code: "NOT_FOUND", message: "Ticket not found." });
+    const { userId: _u, customerPhone: _p, ...rest } = t;
+    return rest;
+  }),
+  create: protectedProcedure
+    .input(z.object({ topic: z.enum(TICKET_TOPICS), orderNumber: z.string().trim().max(20).nullable().optional(), message: ticketBody }))
+    .mutation(async ({ ctx, input }) => {
+      await enforce(LIMITS.ticketUser, String(ctx.user.id), "Too many messages in a short time. Please wait a while.");
+      return createTicket(ctx.db, { id: ctx.user.id, email: ctx.user.email }, input).catch(asBadRequest);
+    }),
+  reply: protectedProcedure.input(z.object({ id: z.number().int(), message: ticketBody })).mutation(async ({ ctx, input }) => {
+    await enforce(LIMITS.ticketUser, String(ctx.user.id), "Too many messages in a short time. Please wait a while.");
+    await customerReply(ctx.db, { id: ctx.user.id, email: ctx.user.email }, input.id, input.message).catch(asBadRequest);
+    return { ok: true };
+  }),
+  close: protectedProcedure.input(z.object({ id: z.number().int() })).mutation(async ({ ctx, input }) => {
+    await setTicketStatus(ctx.db, input.id, "closed", ctx.user.id).catch(asBadRequest);
+    return { ok: true };
   }),
 });

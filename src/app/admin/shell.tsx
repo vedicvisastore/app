@@ -1,9 +1,11 @@
 "use client";
-import { GalleryHorizontal, PanelTop, Users, CalendarHeart, Map as MapIcon, Megaphone, Palette, Type, BadgePercent, Boxes, FileSpreadsheet, FolderTree, LayoutDashboard, Menu, Package, Settings, ShoppingCart, Store, X } from "lucide-react";
+import { LifeBuoy, PackagePlus, GalleryHorizontal, PanelTop, Users, CalendarHeart, Map as MapIcon, Megaphone, Palette, Type, BadgePercent, Boxes, FileSpreadsheet, FolderTree, LayoutDashboard, Menu, Package, Settings, ShoppingCart, Store, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useTRPC } from "@/lib/trpc/client";
 import { cn, storeHref } from "@/lib/utils";
 import { ToastProvider } from "./_ui";
 
@@ -16,6 +18,7 @@ const NAV: { title?: string; items: NavItem[] }[] = [
     items: [
       { href: "/admin/orders", label: "Orders", icon: ShoppingCart },
       { href: "/admin/customers", label: "Customers", icon: Users },
+      { href: "/admin/support", label: "Support", icon: LifeBuoy },
       { href: "/admin/analytics", label: "Analytics", icon: MapIcon },
     ],
   },
@@ -24,6 +27,7 @@ const NAV: { title?: string; items: NavItem[] }[] = [
     items: [
       { href: "/admin/products", label: "Products", icon: Package },
       { href: "/admin/bundles", label: "Boxes & bundles", icon: Boxes },
+      { href: "/admin/restock", label: "Restock", icon: PackagePlus },
       { href: "/admin/categories", label: "Categories", icon: FolderTree },
     ],
   },
@@ -57,6 +61,12 @@ export function AdminShell({ email, children }: { email: string; children: React
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [pathname]);
+  const trpc = useTRPC();
+  // Tickets waiting for a reply, shown next to "Support" (checked every 2 minutes).
+  const waiting = useQuery({ ...trpc.supportAdmin.openCount.queryOptions(), refetchInterval: 120_000 }).data ?? 0;
+  // Sold-out items that stop a box, set or item from selling, next to "Restock".
+  const soldOut = useQuery({ ...trpc.admin.restockCount.queryOptions(), refetchInterval: 120_000 }).data ?? 0;
+  const badge: Record<string, [number, string]> = { "/admin/support": [waiting, "waiting for a reply"], "/admin/restock": [soldOut, "sold out"] };
 
   const nav = (
     <nav className="flex flex-1 flex-col gap-4" aria-label="Admin">
@@ -79,6 +89,11 @@ export function AdminShell({ email, children }: { email: string; children: React
                     {active && <span className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-royal" aria-hidden />}
                     <n.icon className="size-[18px] shrink-0" aria-hidden />
                     {n.label}
+                    {(badge[n.href]?.[0] ?? 0) > 0 && (
+                      <span className="ml-auto rounded-full bg-gulal px-2 py-0.5 text-xs font-semibold text-white" aria-label={`${badge[n.href][0]} ${badge[n.href][1]}`}>
+                        {badge[n.href][0]}
+                      </span>
+                    )}
                   </Link>
                 </li>
               );

@@ -10,6 +10,7 @@ import { Card, PageHeader, Stat, td, th } from "./_ui";
 export default function Dashboard() {
   const trpc = useTRPC();
   const { data, isLoading } = useQuery(trpc.admin.dashboard.queryOptions());
+  const { data: restock } = useQuery(trpc.admin.restock.queryOptions());
   if (isLoading || !data) return <PageLoader />;
   const toPack = data.byStatus.paid ?? 0;
   const toShip = data.byStatus.packed ?? 0;
@@ -66,18 +67,37 @@ export default function Dashboard() {
           </Card>
           <Card className="p-5">
             <div className="flex items-center justify-between">
-              <h2 className="font-sans text-lg font-bold">Low stock</h2>
-              <Link href="/admin/products" className="text-sm font-bold text-royal">Update stock</Link>
+              <h2 className="font-sans text-lg font-bold">Needs Restock</h2>
+              <Link href="/admin/restock" className="text-sm font-bold text-royal">Open Restock</Link>
             </div>
-            {data.lowStock.length === 0 ? <p className="mt-2 text-sm text-ink-mute">Everything has more than 5 units.</p> : (
-              <ul className="mt-3 space-y-1.5 text-sm">
-                {data.lowStock.map((p) => (
-                  <li key={p.id} className="flex justify-between gap-3">
-                    <Link href={`/admin/stock/${p.id}`} className="hover:text-royal">{p.name}{p.visibility === "internal" && <span className="ml-1 text-xs text-ink-mute">(packing)</span>}</Link>
-                    <span className={p.stock === 0 ? "font-bold text-gulal" : "font-bold text-gold-ink"}>{p.stock} left</span>
-                  </li>
-                ))}
-              </ul>
+            {!restock ? (
+              <Spinner className="mt-3" />
+            ) : restock.soldOut.length === 0 ? (
+              <p className="mt-2 text-sm text-ink-mute">Nothing sold out.{restock.low.length ? ` ${restock.low.length} running low.` : ""}</p>
+            ) : (
+              <>
+                <ul className="mt-3 space-y-2 text-sm">
+                  {restock.soldOut.slice(0, 5).map((i) => {
+                    const stops = i.boxes.filter((b) => b.canPack === 0).length;
+                    return (
+                      <li key={i.id}>
+                        <Link href="/admin/restock" className="flex justify-between gap-3 hover:text-royal">
+                          <span className="min-w-0 truncate">{i.name}</span>
+                          <span className="shrink-0 font-bold text-gulal">{i.stock} left</span>
+                        </Link>
+                        <p className="text-xs text-ink-mute">
+                          {stops ? `Stops ${stops} ${stops === 1 ? "box" : "boxes"}` : "Sold on its own"}
+                          {i.outSince && ` · since ${formatDate(i.outSince)}`}
+                        </p>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="mt-3 text-xs text-ink-soft">
+                  {restock.boxesOut} {restock.boxesOut === 1 ? "box or set" : "boxes and sets"} can't sell right now
+                  {restock.soldOut.length > 5 && ` · ${restock.soldOut.length - 5} more items`}
+                </p>
+              </>
             )}
           </Card>
         </div>

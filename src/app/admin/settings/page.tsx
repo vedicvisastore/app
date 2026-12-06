@@ -66,6 +66,9 @@ export default function SettingsPage() {
             </div>
             <Field label="Creator’s Instagram" hint="Shown as “Meet the creator”. Leave empty to hide."><input value={s.creatorInstagram} onChange={(e) => setS({ ...s, creatorInstagram: e.target.value })} className="field" placeholder="@vedicvisa or profile link" /></Field>
             <Field label="YouTube" hint="Channel link or @handle"><input value={s.youtube} onChange={(e) => setS({ ...s, youtube: e.target.value })} className="field" placeholder="https://www.youtube.com/@vedicvisa" /></Field>
+            <Field label="Ticket copies go to" hint="One email an hour at most, only when there are new support messages. Leave empty to send no copies.">
+              <input type="email" value={s.ticketCopyEmail ?? ""} onChange={(e) => setS({ ...s, ticketCopyEmail: e.target.value.trim() })} className="field" placeholder="support@vedicvisa.com" />
+            </Field>
           </Card>
           <Card className="space-y-4 p-5">
             <div>

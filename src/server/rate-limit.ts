@@ -54,5 +54,7 @@ export const LIMITS = {
   pincodeIp: { name: "pincode-ip", limit: 40, windowSec: 60 },
   trackIp: { name: "track-ip", limit: 20, windowSec: 600 },
   alertIp: { name: "alert-ip", limit: 15, windowSec: 600, shared: true },
+  /** New tickets and replies per account. */
+  ticketUser: { name: "ticket-user", limit: 20, windowSec: 3600, shared: true },
   apiIp: { name: "api-ip", limit: 600, windowSec: 60 },
 } satisfies Record<string, Limit>;

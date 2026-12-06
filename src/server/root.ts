@@ -1,5 +1,6 @@
 import { adminRouter } from "./routers/admin";
-import { accountRouter, alertsRouter, authRouter, cartRouter, catalogRouter, checkoutRouter, pincodeRouter, trackRouter } from "./routers/store";
+import { accountRouter, alertsRouter, authRouter, cartRouter, catalogRouter, checkoutRouter, pincodeRouter, supportRouter, trackRouter } from "./routers/store";
+import { supportAdminRouter } from "./routers/admin-support";
 import { createCallerFactory, router } from "./trpc";
 
 export const appRouter = router({
@@ -11,6 +12,8 @@ export const appRouter = router({
   checkout: checkoutRouter,
   track: trackRouter,
   alerts: alertsRouter,
+  support: supportRouter,
+  supportAdmin: supportAdminRouter,
   admin: adminRouter,
 });
 

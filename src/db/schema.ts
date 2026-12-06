@@ -410,3 +410,47 @@ export const pushSubscriptions = pgTable("push_subscriptions", {
   endpoint: text("endpoint").notNull().unique(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// ── Support tickets ────────────────────────────────────────
+/** open = waiting for us · answered = we replied, waiting for the shopper · closed. */
+export type TicketStatus = "open" | "answered" | "closed";
+export const TICKET_TOPICS = ["order", "damaged", "payment", "product", "other"] as const;
+export type TicketTopic = (typeof TICKET_TOPICS)[number];
+
+/** A logged-in shopper's question; the conversation lives in support_messages. */
+export const supportTickets = pgTable(
+  "support_tickets",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Copy of the account email when the ticket was raised (replies go here). */
+    email: text("email").notNull(),
+    topic: text("topic").$type<TicketTopic>().notNull(),
+    subject: text("subject").notNull(),
+    orderId: integer("order_id").references(() => orders.id, { onDelete: "set null" }),
+    status: text("status").$type<TicketStatus>().notNull().default("open"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    lastMessageAt: timestamp("last_message_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("support_tickets_user_idx").on(t.userId), index("support_tickets_status_idx").on(t.status, t.lastMessageAt)],
+);
+export type SupportTicket = typeof supportTickets.$inferSelect;
+
+export const supportMessages = pgTable(
+  "support_messages",
+  {
+    id: serial("id").primaryKey(),
+    ticketId: integer("ticket_id")
+      .notNull()
+      .references(() => supportTickets.id, { onDelete: "cascade" }),
+    author: text("author").$type<"customer" | "admin">().notNull(),
+    userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** When this message went out in the hourly copy to the support inbox (null = not yet). */
+    copiedAt: timestamp("copied_at", { withTimezone: true }),
+  },
+  (t) => [index("support_messages_ticket_idx").on(t.ticketId), index("support_messages_copy_idx").on(t.copiedAt)],
+);

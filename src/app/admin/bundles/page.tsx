@@ -202,6 +202,11 @@ function Bundles() {
                           {b.visibility !== "public" && <span className="rounded-full bg-line px-1.5 text-ink-soft">Hidden</span>}
                           {b.pinRank != null && <span className="rounded-full bg-haldi-soft px-1.5 text-gold-ink">Pinned #{b.pinRank}</span>}
                         </span>
+                        {b.shortItems.length > 0 && (
+                          <span className="block truncate text-xs font-semibold text-gulal">
+                            Can&apos;t pack: {b.shortItems.map((c) => `${c.name} (${c.stock} left)`).join(", ")}
+                          </span>
+                        )}
                       </span>
                     </span>
                     <span className="text-right text-sm tabular-nums md:hidden">
