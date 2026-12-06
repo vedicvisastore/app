@@ -7,7 +7,7 @@ import { Button, Spinner , PageLoader } from "@/components/ui";
 import type { StoreSettings } from "@/lib/settings-defaults";
 import { useTRPC } from "@/lib/trpc/client";
 import { formatDate } from "@/lib/utils";
-import { Card, Field, MoneyInput, PageHeader, useToast } from "../_ui";
+import { Card, Field, MoneyInput, PageHeader, Toggle, useToast } from "../_ui";
 
 export default function SettingsPage() {
   const trpc = useTRPC();
@@ -66,6 +66,13 @@ export default function SettingsPage() {
             </div>
             <Field label="Creator’s Instagram" hint="Shown as “Meet the creator”. Leave empty to hide."><input value={s.creatorInstagram} onChange={(e) => setS({ ...s, creatorInstagram: e.target.value })} className="field" placeholder="@vedicvisa or profile link" /></Field>
             <Field label="YouTube" hint="Channel link or @handle"><input value={s.youtube} onChange={(e) => setS({ ...s, youtube: e.target.value })} className="field" placeholder="https://www.youtube.com/@vedicvisa" /></Field>
+            <div className="flex items-start justify-between gap-4 rounded-xl border border-line p-4">
+              <span>
+                <span className="block font-semibold">Store Helper Chat</span>
+                <span className="block text-sm text-ink-soft">The round helper in the bottom corner of the store: gift ideas, order tracking and help. Turn it off to hide it everywhere.</span>
+              </span>
+              <Toggle checked={s.assistant ?? true} onChange={(on) => setS({ ...s, assistant: on })} label={(s.assistant ?? true) ? "On" : "Off"} />
+            </div>
             <Field label="Ticket copies go to" hint="One email an hour at most, only when there are new support messages. Leave empty to send no copies.">
               <input type="email" value={s.ticketCopyEmail ?? ""} onChange={(e) => setS({ ...s, ticketCopyEmail: e.target.value.trim() })} className="field" placeholder="support@vedicvisa.com" />
             </Field>

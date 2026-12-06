@@ -14,7 +14,7 @@ import { cn, formatDate } from "@/lib/utils";
 
 type Ticket = { id: number; subject: string; status: TicketStatus; lastMessageAt: Date | string };
 
-export function SupportTickets({ tickets, orders, start }: { tickets: Ticket[]; orders: { number: string; createdAt: Date | string }[]; start?: { order?: string } }) {
+export function SupportTickets({ tickets, orders, start }: { tickets: Ticket[]; orders: { number: string; createdAt: Date | string }[]; start?: { order?: string; topic?: string } }) {
   const c = useContent().support;
   const [open, setOpen] = useState(!!start || tickets.length === 0);
 
@@ -32,7 +32,7 @@ export function SupportTickets({ tickets, orders, start }: { tickets: Ticket[]; 
         )}
       </div>
 
-      {open && <NewTicket orders={orders} initialOrder={start?.order} onCancel={tickets.length ? () => setOpen(false) : undefined} />}
+      {open && <NewTicket orders={orders} initialOrder={start?.order} initialTopic={start?.topic} onCancel={tickets.length ? () => setOpen(false) : undefined} />}
 
       {tickets.length > 0 ? (
         <ul className="mt-6 space-y-3">
@@ -58,12 +58,13 @@ export function SupportTickets({ tickets, orders, start }: { tickets: Ticket[]; 
   );
 }
 
-function NewTicket({ orders, initialOrder, onCancel }: { orders: { number: string; createdAt: Date | string }[]; initialOrder?: string; onCancel?: () => void }) {
+function NewTicket({ orders, initialOrder, initialTopic, onCancel }: { orders: { number: string; createdAt: Date | string }[]; initialOrder?: string; initialTopic?: string; onCancel?: () => void }) {
   const c = useContent().support;
   const trpc = useTRPC();
   const router = useRouter();
   const known = orders.some((o) => o.number === initialOrder);
-  const [topic, setTopic] = useState<TicketTopic | "">(known ? "order" : "");
+  const asked = TICKET_TOPICS.find((t) => t === initialTopic);
+  const [topic, setTopic] = useState<TicketTopic | "">(asked ?? (known ? "order" : ""));
   const [order, setOrder] = useState(known ? initialOrder! : "");
   const [message, setMessage] = useState("");
   const create = useMutation(trpc.support.create.mutationOptions({ onSuccess: ({ id }) => router.push(`/account/support/${id}`) }));

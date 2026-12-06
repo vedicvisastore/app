@@ -39,6 +39,8 @@ export type StoreSettings = {
   businessPhone: string;
   /** Inbox that gets an hourly copy of new support-ticket messages. Empty = no copies. */
   ticketCopyEmail: string;
+  /** The store helper chat (gift finder + order help) in the bottom corner. Off = hidden everywhere. */
+  assistant: boolean;
 };
 
 export const DEFAULT_SETTINGS: StoreSettings = {
@@ -61,6 +63,7 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   gstin: "",
   businessPhone: "+91 9468911388",
   ticketCopyEmail: "support@vedicvisa.com",
+  assistant: true,
 };
 
 /** Accepts a handle (@vedicvisa) or a full URL and returns a safe https link, or null. */

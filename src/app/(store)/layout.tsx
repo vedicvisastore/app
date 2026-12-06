@@ -1,3 +1,4 @@
+import { Assistant } from "@/components/assistant/assistant";
 import { CartDrawer } from "@/components/cart/cart-drawer";
 import { Suspense } from "react";
 import { NavProgress } from "@/components/site/nav-progress";
@@ -39,6 +40,18 @@ export default async function StoreLayout({ children }: { children: React.ReactN
       <main id="main" className="pb-[var(--section-gap-s)]">{children}</main>
       <Footer settings={settings} categories={categories} sets={sets} copy={site.content.footer} logo={site.images["brand.logoRound"]} />
       <CartDrawer />
+      {settings.assistant && !site.editing && (
+        <Assistant
+          signedIn={!!me}
+          help={{
+            supportEmail: settings.supportEmail,
+            deliveryDaysMin: settings.deliveryDaysMin,
+            deliveryDaysMax: settings.deliveryDaysMax,
+            freeShippingThreshold: settings.freeShippingThreshold,
+            shippingFee: settings.shippingFee,
+          }}
+        />
+      )}
       <Suspense fallback={null}>
         <NavProgress />
       </Suspense>

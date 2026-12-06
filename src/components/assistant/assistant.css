@@ -1,0 +1,55 @@
+/* Store helper (Mitra): calm and modern. Neutral surfaces, hairlines, one deep accent; the sun mark is the only
+   colour. Theme tokens only; all motion off for reduced motion. */
+
+.vv-helper-in {
+  animation: vv-helper-rise 0.35s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+@keyframes vv-helper-rise {
+  from { opacity: 0; transform: translateY(8px); }
+}
+.vv-helper-launch {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.vv-helper-launch:hover {
+  transform: translateY(-1px);
+}
+.vv-helper-panel {
+  transform-origin: bottom right;
+  animation: vv-helper-open 0.22s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+@keyframes vv-helper-open {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+}
+.vv-helper-msg {
+  animation: vv-helper-rise 0.25s ease-out both;
+}
+.vv-helper-turn {
+  animation: vv-helper-turn 3s linear infinite;
+}
+@keyframes vv-helper-turn {
+  to { transform: rotate(360deg); }
+}
+.vv-helper-dots span {
+  animation: vv-helper-dot 1.1s ease-in-out infinite;
+}
+.vv-helper-dots span:nth-child(2) { animation-delay: 0.15s; }
+.vv-helper-dots span:nth-child(3) { animation-delay: 0.3s; }
+@keyframes vv-helper-dot {
+  0%, 60%, 100% { opacity: 0.3; }
+  30% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vv-helper-in,
+  .vv-helper-panel,
+  .vv-helper-msg,
+  .vv-helper-turn,
+  .vv-helper-dots span {
+    animation: none !important;
+  }
+  .vv-helper-launch,
+  .vv-helper-launch:hover {
+    transition: none;
+    transform: none;
+  }
+}

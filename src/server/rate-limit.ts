@@ -53,6 +53,8 @@ export const LIMITS = {
   quoteIp: { name: "quote-ip", limit: 240, windowSec: 60 },
   pincodeIp: { name: "pincode-ip", limit: 40, windowSec: 60 },
   trackIp: { name: "track-ip", limit: 20, windowSec: 600 },
+  // Store helper (gift picks, chat search): memory only, generous; it only reads the cached catalogue.
+  assistantIp: { name: "assistant-ip", limit: 60, windowSec: 300 },
   alertIp: { name: "alert-ip", limit: 15, windowSec: 600, shared: true },
   /** New tickets and replies per account. */
   ticketUser: { name: "ticket-user", limit: 20, windowSec: 3600, shared: true },

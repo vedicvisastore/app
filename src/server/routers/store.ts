@@ -1,4 +1,6 @@
 import { TRPCError } from "@trpc/server";
+import { BUDGET, LOVE, MOMENT, WHO } from "@/lib/assistant";
+import { recommendGifts, searchForChat } from "../assistant";
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { addresses, orderEvents, orderItems, orders, users } from "@/db/schema";
@@ -220,6 +222,20 @@ export const accountRouter = router({
     const [o] = await ctx.db.select().from(orders).where(and(eq(orders.number, input.number), eq(orders.userId, ctx.user.id))).limit(1);
     if (!o || !o.paidAt || ["pending_payment", "cancelled", "refunded"].includes(o.status)) throw new TRPCError({ code: "NOT_FOUND", message: "No invoice for this order" });
     return invoiceData(ctx.db, o);
+  }),
+});
+
+/** The store helper's gift picks and typed searches (rules over the cached catalogue, no AI). */
+export const assistantRouter = router({
+  gifts: publicProcedure
+    .input(z.object({ who: z.enum(WHO), moment: z.enum(MOMENT), love: z.enum(LOVE), budget: z.enum(BUDGET) }))
+    .query(async ({ ctx, input }) => {
+      await enforce(LIMITS.assistantIp, ctx.ip, "Too many requests. Please wait a minute.");
+      return recommendGifts(await listStoreProducts(ctx.db), input);
+    }),
+  search: publicProcedure.input(z.object({ q: z.string().trim().min(1).max(120) })).query(async ({ ctx, input }) => {
+    await enforce(LIMITS.assistantIp, ctx.ip, "Too many requests. Please wait a minute.");
+    return searchForChat(await listStoreProducts(ctx.db), input.q);
   }),
 });
 

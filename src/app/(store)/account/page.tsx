@@ -19,7 +19,7 @@ type Tab = (typeof TABS)[number];
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; new?: string; order?: string }>;
+  searchParams: Promise<{ tab?: string; new?: string; order?: string; topic?: string }>;
 }) {
   const sp = await searchParams;
   const tab: Tab = TABS.find((t) => t === sp.tab) ?? "orders";
@@ -181,7 +181,7 @@ export default async function AccountPage({
           <SupportTickets
             tickets={tickets}
             orders={orders.filter((o) => o.status !== "pending_payment").map((o) => ({ number: o.number, createdAt: o.createdAt }))}
-            start={sp.new ? { order: sp.order } : undefined}
+            start={sp.new ? { order: sp.order, topic: sp.topic } : undefined}
           />
         </section>
       )}
