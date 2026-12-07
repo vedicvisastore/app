@@ -1,7 +1,7 @@
 "use client";
 /**
  * Product / box editor: numbered steps in one column (Basics, Photos, Contents for boxes, Price, Description,
- * Questions, Where It Shows, Stock), a summary with a step checklist on wide screens, and one sticky save bar.
+ * Story, Questions, Where It Shows, Stock), a summary with a step checklist on wide screens, and one sticky save bar.
  * Packing costs can be changed from a box's contents; they save (to the packing item itself) with the box.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -33,6 +33,8 @@ type FormState = {
   categoryId: number | null;
   tagline: string;
   description: string;
+  /** The longer narrative shown in its own section on the product page. */
+  story: string;
   faqs: Faq[];
   price: number;
   mrp: number | null;
@@ -52,7 +54,7 @@ type FormState = {
 };
 
 const blank = (kind: ProductKind): FormState => ({
-  name: "", adminName: "", sku: "", slug: "", kind, bundleGroup: kind === "bundle" ? "Bhakti Boxes" : "", categoryId: null, tagline: "", description: "", faqs: [],
+  name: "", adminName: "", sku: "", slug: "", kind, bundleGroup: kind === "bundle" ? "Bhakti Boxes" : "", categoryId: null, tagline: "", description: "", story: "", faqs: [],
   price: 0, mrp: null, cost: 0, stock: kind === "single" ? 0 : null, trackStock: kind === "single", visibility: "hidden", images: [], videos: [], pinRank: null, boost: 0, featured: false, comingSoon: false, boxOnly: false, launchAt: "", components: [],
 });
 
@@ -83,7 +85,7 @@ function Editor({ id }: { id: string }) {
     const p = product.data;
     if (!p || loaded) return;
     const next: FormState = {
-      name: p.name, adminName: p.adminName ?? "", sku: p.sku, slug: p.slug, kind: p.kind, bundleGroup: p.bundleGroup ?? "", categoryId: p.categoryId, tagline: p.tagline ?? "", description: p.description ?? "", faqs: p.faqs ?? [],
+      name: p.name, adminName: p.adminName ?? "", sku: p.sku, slug: p.slug, kind: p.kind, bundleGroup: p.bundleGroup ?? "", categoryId: p.categoryId, tagline: p.tagline ?? "", description: p.description ?? "", story: p.story ?? "", faqs: p.faqs ?? [],
       price: p.price, mrp: p.mrp, cost: p.cost, stock: p.stock, trackStock: p.stock != null, visibility: p.visibility, images: p.images, videos: p.videos ?? [], pinRank: p.pinRank, boost: p.boost, featured: p.featured, comingSoon: p.comingSoon, boxOnly: p.boxOnly, launchAt: p.launchAt ? localInput(p.launchAt) : "", components: p.components,
     };
     setF(next);
@@ -148,7 +150,7 @@ function Editor({ id }: { id: string }) {
       const r = await save.mutateAsync({
         id: isNew ? undefined : Number(id),
         name: f.name, adminName: f.adminName.trim() || null, sku: f.sku.trim() || undefined, slug: f.slug || undefined, kind: f.kind,
-        bundleGroup: f.bundleGroup || null, categoryId: f.categoryId, tagline: f.tagline || null, description: f.description || null,
+        bundleGroup: f.bundleGroup || null, categoryId: f.categoryId, tagline: f.tagline || null, description: f.description || null, story: f.story.trim() || null,
         faqs: f.faqs.map((x) => ({ q: x.q.trim(), a: x.a.trim() })).filter((x) => x.q && x.a),
         price: f.price, mrp: f.mrp, cost, stock: f.trackStock ? (f.stock ?? 0) : null, visibility: f.visibility, images: f.images, videos: f.videos.map((v) => v.trim()).filter(Boolean),
         pinRank: f.pinRank, boost: f.boost, featured: f.featured, comingSoon: f.comingSoon, boxOnly: !isBox && f.boxOnly, launchAt: f.launchAt ? new Date(f.launchAt) : null, components: isBox ? f.components : [],
@@ -176,6 +178,7 @@ function Editor({ id }: { id: string }) {
     ...(isBox ? [{ id: "contents", label: "What's Inside", done: f.components.length > 0 }] : []),
     { id: "price", label: "Price", done: f.price > 0 },
     { id: "description", label: "Description", done: !!f.description.trim() },
+    { id: "story", label: "Story", done: !!f.story.trim() },
     { id: "questions", label: "Questions", done: f.faqs.some((x) => x.q.trim() && x.a.trim()) },
     { id: "where", label: "Showing in the Store", done: f.visibility === "public" },
   ];
@@ -309,8 +312,19 @@ function Editor({ id }: { id: string }) {
             )}
           </Section>
 
-          <Section n={num()} id="description" title="Description" desc="Short sections read best. Use Heading and Bullet, then check Preview.">
+          <Section n={num()} id="description" title="Description" desc="The plain facts for a quick buy: what it is, what's in it, size, how to use. Shown at the top, next to the price.">
             <DescriptionEditor value={f.description} onChange={(v) => set("description", v)} />
+          </Section>
+
+          <Section n={num()} id="story" title="Story" desc="Optional. The longer telling: where it comes from, what it means, how it's made. Shown further down the page as its own section, read like someone narrating it.">
+            <DescriptionEditor
+              label="Story"
+              value={f.story}
+              onChange={(v) => set("story", v)}
+              rows={10}
+              maxLength={6000}
+              placeholder={"Start where it begins: a place, a tradition, a person.\n\nThen what it means to the one who uses it, and how it's made.\n\n## A Heading if You Need One\nShort paragraphs read best, like someone telling it."}
+            />
           </Section>
 
           <Section n={num()} id="questions" title="Questions and Answers" desc="What shoppers ask before buying. Shown on the page and to Google.">

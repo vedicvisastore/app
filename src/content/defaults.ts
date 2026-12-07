@@ -174,6 +174,8 @@ export const CONTENT_GROUPS = [
       aboutProduct: { label: "About heading (products)", value: "About This Product" },
       readMore: { label: "Button to open the full product text", value: "Read More" },
       readLess: { label: "Button to fold the product text", value: "Read Less" },
+      storyKicker: { label: "Story section: small word above the heading", value: "कथा", hint: "Leave empty for none" },
+      storyTitle: { label: "Story section heading", value: "The Story Behind {name}", hint: "{name} = the product name" },
       faqTitle: { label: "Questions heading", value: "Frequently Asked Questions" },
       faqAsk: { label: "Line under the questions", value: "Still have a question?" },
       faqAskLink: { label: "Link under the questions", value: "Ask Us" },

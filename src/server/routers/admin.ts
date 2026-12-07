@@ -80,6 +80,8 @@ const productInput = z.object({
   categoryId: z.number().nullable().optional(),
   tagline: z.string().trim().max(140).nullable().optional(),
   description: z.string().trim().max(5000).nullable().optional(),
+  /** The longer narrative. Omitted = unchanged. */
+  story: z.string().trim().max(6000).nullable().optional(),
   /** Omitted = unchanged. */
   faqs: z.array(z.object({ q: z.string().trim().min(1).max(FAQ_Q_MAX), a: z.string().trim().min(1).max(FAQ_A_MAX) })).max(FAQ_LIMIT).optional(),
   price: z.number().int().min(0),
@@ -1085,6 +1087,7 @@ export const adminRouter = router({
         category: p.categoryId ? (catName.get(p.categoryId) ?? null) : null,
         tagline: p.tagline,
         description: p.description,
+        story: p.story,
         faqs: p.faqs,
         price: p.price,
         mrp: p.mrp,

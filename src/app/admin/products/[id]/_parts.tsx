@@ -478,7 +478,21 @@ function AddItem({ items, onAdd }: { items: Item[]; onAdd: (id: number) => void 
 
 // ── Description ──────────────────────────────────────────
 
-export function DescriptionEditor({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+export function DescriptionEditor({
+  value,
+  onChange,
+  label = "Description",
+  rows = 12,
+  maxLength = 5000,
+  placeholder = "## About the Mala\nHand-knotted Tulsi beads for daily japa.\n\n## How to Use\n- Chant one mantra per bead\n- Keep it in a japa bag",
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  label?: string;
+  rows?: number;
+  maxLength?: number;
+  placeholder?: string;
+}) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [mode, setMode] = useState<"write" | "preview">("write");
 
@@ -519,10 +533,11 @@ export function DescriptionEditor({ value, onChange }: { value: string; onChange
           ref={ref}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          rows={12}
-          aria-label="Description"
+          rows={rows}
+          maxLength={maxLength}
+          aria-label={label}
           className="block w-full resize-y bg-paper px-4 py-3 text-base leading-relaxed outline-none"
-          placeholder={"## About the Mala\nHand-knotted Tulsi beads for daily japa.\n\n## How to Use\n- Chant one mantra per bead\n- Keep it in a japa bag"}
+          placeholder={placeholder}
         />
       ) : (
         <div className="min-h-[18rem] bg-paper px-4 py-3">{value.trim() ? <RichText text={value} /> : <p className="text-sm text-ink-mute">Nothing written yet.</p>}</div>

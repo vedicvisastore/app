@@ -28,6 +28,7 @@ type Patch = Partial<{
   category: string | null;
   tagline: string | null;
   description: string | null;
+  story: string | null;
   faqs: Faq[];
   price: number;
   mrp: number | null;
@@ -160,6 +161,7 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
     take("category", (v) => v.slice(0, 60));
     take("tagline", (v) => v.slice(0, 140));
     take("description", (v) => (v.length > 5000 ? bad("is longer than 5,000 characters") : v));
+    take("story", (v) => (v.length > 6000 ? bad("is longer than 6,000 characters") : v));
     take("faqs", (v) => {
       const r = parseFaqs(v);
       return "error" in r ? bad(r.error) : r.faqs;
@@ -237,6 +239,7 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
     if (patch.category !== undefined) cmp("Category", p?.categoryId ? (catById.get(p.categoryId) ?? "") : "", patch.category ?? "");
     if (patch.tagline !== undefined) cmp("Tagline", p?.tagline ?? "", patch.tagline ?? "");
     if (patch.description !== undefined) cmp("Description", p?.description ?? "", patch.description ?? "");
+    if (patch.story !== undefined) cmp("Story", p?.story ?? "", patch.story ?? "");
     if (patch.faqs !== undefined) cmp("FAQs", faqsToText(p?.faqs), faqsToText(patch.faqs));
     if (patch.price !== undefined) cmp("Price", p ? inr(p.price) : "", inr(patch.price));
     if (patch.mrp !== undefined) cmp("MRP", p?.mrp != null ? inr(p.mrp) : "", patch.mrp != null ? inr(patch.mrp) : "");
@@ -296,6 +299,7 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
       if (patch.category !== undefined) f.categoryId = await ensureCat(patch.category);
       if (patch.tagline !== undefined) f.tagline = patch.tagline;
       if (patch.description !== undefined) f.description = patch.description;
+      if (patch.story !== undefined) f.story = patch.story;
       if (patch.faqs !== undefined) f.faqs = patch.faqs;
       if (patch.price !== undefined) f.price = patch.price;
       if (patch.mrp !== undefined) f.mrp = patch.mrp;

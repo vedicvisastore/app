@@ -276,7 +276,7 @@ export function filterProducts(all: CardProduct[], f: ShopQuery) {
 /** Product page data: cached like the catalogue (per product), so a popular page doesn't mean repeated queries. */
 export async function productDetail(db: DB, slug: string, countView = true) {
   const p = await sharedCached(
-    `product:v6:${slug}`, // v6: worth includes the gift box itself
+    `product:v7:${slug}`, // v7: story field
     {
       memoryMs: 20_000,
       ttl: (d) => (d ? secondsUntilNext([d.nextChange, d.upcoming ? d.launchAt : null]) : 900),
@@ -344,6 +344,7 @@ async function loadProductDetail(db: DB, slug: string) {
     bundleGroup: p.bundleGroup,
     tagline: p.tagline,
     description: p.description,
+    story: p.story,
     faqs: p.faqs ?? [],
     videos: p.videos ?? [],
     images: p.images,

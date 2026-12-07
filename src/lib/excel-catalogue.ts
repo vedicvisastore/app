@@ -19,6 +19,7 @@ export type CatalogueData = {
     category: string | null;
     tagline: string | null;
     description: string | null;
+    story?: string | null;
     faqs: Faq[];
     price: number;
     mrp: number | null;
@@ -79,6 +80,7 @@ export async function buildCatalogueWorkbook(data: CatalogueData): Promise<Blob>
         category: p.category ?? "",
         tagline: p.tagline ?? "",
         description: p.description ?? "",
+        story: p.story ?? "",
         faqs: faqsToText(p.faqs),
         price: rupees(p.price),
         mrp: p.mrp != null ? rupees(p.mrp) : "",
@@ -125,9 +127,10 @@ export async function buildCatalogueWorkbook(data: CatalogueData): Promise<Blob>
 
 /** Rules for whoever fills the text columns; written so the file can be handed to an AI as is. */
 export const AI_GUIDE = [
-  "Fill only Name, Tagline, Description and FAQs (and Category if needed). Keep URL exactly as it is: it decides which product the row is. Leave every other cell as it is or empty.",
+  "Fill only Name, Tagline, Description, Story and FAQs (and Category if needed). Keep URL exactly as it is: it decides which product the row is. Leave every other cell as it is or empty.",
   "Tagline: one sentence of 70 to 140 characters saying what it is and who it is for, with the words people search for (e.g. Tulsi japa mala, Gopi Chandan tilak). Search engines show it under the page title.",
-  "Description: 120 to 300 words in 3 to 5 short sections. Each section starts with a heading line beginning with ## (Title Case, e.g. ## How to Use), then 1 to 3 sentences or bullet lines beginning with - . No one long paragraph.",
+  "Description: the plain facts for a quick buy. 120 to 300 words in 3 to 5 short sections. Each section starts with a heading line beginning with ## (Title Case, e.g. ## How to Use), then 1 to 3 sentences or bullet lines beginning with - . No one long paragraph.",
+  "Story (optional): 150 to 400 words told like someone narrating it to a friend: where it comes from, what it means in daily bhakti, how it is used or made. Short paragraphs of 2 to 3 sentences, warm and calm, no lists of facts (those go in Description). Only true things.",
   "FAQs: 3 to 5 questions shoppers really ask (use, care, who it suits, gifting, what is inside). Each as a line Q: question, the next line A: answer in one or two sentences, and a blank line before the next Q:.",
   "Only facts that are true for this product. Don't invent bead counts, sizes, materials, origin or health benefits; if unsure, leave it out. No em dashes, no hype words, plain Indian English; Hindi words in Latin letters are welcome (naam jap, tilak, shringar).",
 ];
@@ -140,7 +143,7 @@ function readMe(ws: ExcelJS.Worksheet) {
     "Each row is one product. The URL decides which one: a URL already in the store updates that product, a new URL creates a new product. For a new product you can leave URL and SKU empty: both are made from the name.",
     "An empty cell means: leave it as it is. Only filled cells change anything.",
     "Nothing is ever deleted by this file. To hide a product, set Visibility to Hidden.",
-    "A dash (-) clears an optional value (admin name, category, tagline, description, FAQs, MRP, pin, launch date). In Stock, a dash stops tracking stock.",
+    "A dash (-) clears an optional value (admin name, category, tagline, description, story, FAQs, MRP, pin, launch date). In Stock, a dash stops tracking stock.",
     "Single items go on the Products sheet, boxes and sets on the Boxes sheet.",
     "Box contents: one item per line, as URL (or SKU) x quantity. Filling it replaces the box's list. Box cost and Worth are worked out from its contents (Worth = items and packing at their prices, not delivery).",
     "Upload the file in Admin → Excel. You'll see every change and any problem before anything is saved.",

@@ -41,8 +41,10 @@ export const products = pgTable(
     bundleGroup: text("bundle_group"),
     categoryId: integer("category_id").references(() => categories.id, { onDelete: "set null" }),
     tagline: text("tagline"),
-    /** Page text: "## Heading" lines, paragraphs, "- " bullets (src/lib/rich-text.ts). */
+    /** Page text: "## Heading" lines, paragraphs, "- " bullets (src/lib/rich-text.ts). The short, plain facts. */
     description: text("description"),
+    /** The longer narrative (history, meaning, how it's made), shown as its own "story" section further down the page. Same text format. */
+    story: text("story"),
     /** Questions and answers on the product page (also FAQ structured data for search engines). */
     faqs: jsonb("faqs").$type<{ q: string; a: string }[]>().notNull().default([]),
     price: integer("price").notNull(),

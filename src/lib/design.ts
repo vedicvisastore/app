@@ -154,6 +154,7 @@ export const BLOCKS = {
   band: { label: "Page title bands", group: "Pages", selector: S("band"), props: ["bg", "text", "heading", "headingFont"], repeat: "every page's title band" , page: "/deals" },
   "product.main": { label: "Product page top", group: "Pages", selector: S("product.main"), props: ["bg", "text", "heading", "headingFont"] , page: "product" },
   "product.related": { label: "Questions and You may also like", group: "Pages", selector: S("product.related"), props: ["bg", "heading", "headingFont"] , page: "product" },
+  "product.story": { label: "Product story", group: "Pages", selector: S("product.story"), props: ["bg", "text", "heading", "headingFont"] , page: "product" },
   "product.countdown": { label: "Offer countdown", group: "Pages", selector: S("product.countdown"), props: ["bg", "text"] , page: "product" },
   "card.product": { label: "Product cards", group: "Cards and buttons", selector: S("card.product"), props: ["bg", "text", "heading", "headingFont", "radius"], repeat: "every product card" , page: "/shop" },
   "card.box": { label: "Bhakti Box cards", group: "Cards and buttons", selector: S("card.box"), props: ["bg", "text", "heading", "headingFont", "radius"], repeat: "every box card" , page: "/" },

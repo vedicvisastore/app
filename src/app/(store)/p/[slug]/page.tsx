@@ -9,6 +9,7 @@ import { inr, launchLabel } from "@/lib/utils";
 import { plainText, snippet } from "@/lib/rich-text";
 import { FaqList, RichText } from "@/components/product/rich-text";
 import { ReadMore } from "@/components/product/read-more";
+import { ProductStory } from "@/components/product/story";
 import { VideoSection } from "@/components/product/video-embeds";
 import { socialUrl } from "@/lib/settings-defaults";
 import { api } from "@/server/caller";
@@ -167,6 +168,8 @@ export default async function ProductPage({ params }: { params: Params }) {
           </Container>
         </section>
       )}
+
+      {p.story?.trim() && <ProductStory text={p.story} title={fmt(c.storyTitle, { name: p.name })} kicker={c.storyKicker} />}
 
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(p) }} />
 
