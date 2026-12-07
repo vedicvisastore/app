@@ -13,7 +13,7 @@ export function ProductStory({ text, title, kicker }: { text: string; title: str
   if (!blocks.length) return null;
   let firstPara = true;
   return (
-    <section className="vv-story mt-[var(--section-gap)]" aria-labelledby="story" data-s="product.story">
+    <section className="vv-story mt-[var(--section-gap)]" aria-labelledby="product-story-title" data-s="product.story">
       <div className="vv-story-col">
         <span className="vv-story-thread" aria-hidden />
         <header className="vv-story-line text-center">
@@ -22,7 +22,7 @@ export function ProductStory({ text, title, kicker }: { text: string; title: str
               {kicker}
             </p>
           )}
-          <h2 id="story" className="mt-1 text-[clamp(1.9rem,1.3rem+2vw,2.75rem)] leading-tight text-balance">
+          <h2 id="product-story-title" className="mt-1 text-[clamp(1.9rem,1.3rem+2vw,2.75rem)] leading-tight text-balance">
             {title}
           </h2>
           <Ornament kind="lotus" className="vv-story-mark" />

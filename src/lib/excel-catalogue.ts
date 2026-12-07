@@ -19,7 +19,7 @@ export type CatalogueData = {
     category: string | null;
     tagline: string | null;
     description: string | null;
-    story?: string | null;
+    story: string | null;
     faqs: Faq[];
     price: number;
     mrp: number | null;
