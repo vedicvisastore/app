@@ -4,7 +4,7 @@
  *   /api/webhooks/razorpay            Razorpay payment webhooks
  *   /api/webhooks/shipping/:provider  Generic shipping webhooks (Shiprocket etc., future)
  *   /api/upload                       Admin media upload (streams into the bound R2 bucket on Workers; public/uploads in dev)
- *   /api/cron/alerts                  Back-in-stock mails + hourly support-ticket copy (Worker cron; keyed with AUTH_SECRET)
+ *   /api/cron/alerts                  Hourly Worker cron (keyed with AUTH_SECRET): back-in-stock mails, support-ticket copy, closing unpaid orders
  *   /api/alerts/unsubscribe?t=        One-click unsubscribe from back-in-stock mails (List-Unsubscribe-Post)
  *   /api/health
  * Mounted by Next.js (src/app/api/[...path]/route.ts), Cloudflare Workers, or the standalone Node server.
@@ -17,7 +17,7 @@ import { parseCookies, SESSION_COOKIE, userFromSessionToken } from "./auth";
 import { env } from "./env";
 import { googleCallback, googleStart } from "./google";
 import { transitionOrder } from "./order-transition";
-import { markOrderPaid } from "./orders";
+import { expireStaleOrders, markOrderPaid } from "./orders";
 import { verifyWebhookSignature } from "./razorpay";
 import { appRouter } from "./root";
 import { ALLOWED_MEDIA, mediaBucket, mediaKey, smallKey } from "./storage";
@@ -77,8 +77,12 @@ export async function handleApi(req: Request, db: DB): Promise<Response> {
   if (path === "/api/health") return json({ ok: true });
   if (path === "/api/cron/alerts" && req.method === "POST") {
     if (req.headers.get("x-cron-key") !== (await cronKey())) return json({ error: "Forbidden" }, 403);
-    const [alerts, tickets] = await Promise.all([processStockAlerts(db), sendTicketCopies(db).catch((e) => (console.warn("ticket copies", e), { copied: 0 }))]);
-    return json({ ...alerts, ticketCopies: tickets.copied });
+    const [alerts, tickets, unpaid] = await Promise.all([
+      processStockAlerts(db),
+      sendTicketCopies(db).catch((e) => (console.warn("ticket copies", e), { copied: 0 })),
+      expireStaleOrders(db).catch((e) => (console.warn("unpaid expiry", e), null)),
+    ]);
+    return json({ ...alerts, ticketCopies: tickets.copied, unpaid });
   }
   if (path === "/api/alerts/unsubscribe" && req.method === "POST") {
     const r = await unsubscribeAlert(db, url.searchParams.get("t") ?? "");

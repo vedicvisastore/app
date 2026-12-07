@@ -15,7 +15,7 @@ import { createTicket, customerReply, getTicket, myTickets, setTicketStatus, Tic
 import { TICKET_BODY_MAX } from "@/lib/support";
 import { TICKET_TOPICS } from "@/db/schema";
 import { googleConfigured } from "../google";
-import { createPendingOrder, expireStaleOrders, markOrderPaid } from "../orders";
+import { createPendingOrder, markOrderPaid } from "../orders";
 import { quoteCart } from "../pricing";
 import { createRazorpayOrder, verifyPaymentSignature } from "../razorpay";
 import { invoiceData } from "../documents";
@@ -288,7 +288,6 @@ export const checkoutRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       await enforce(LIMITS.checkoutUser, `u${ctx.user.id}`, "Too many checkout attempts. Please wait a few minutes.");
-      await expireStaleOrders(ctx.db).catch(() => {});
       const quote = await quoteCart(ctx.db, { lines: input.lines, couponCode: input.couponCode, userId: ctx.user.id });
       if (!quote.lines.length) throw new TRPCError({ code: "BAD_REQUEST", message: "Your cart is empty." });
       if (quote.problems.length) throw new TRPCError({ code: "BAD_REQUEST", message: quote.problems[0] });

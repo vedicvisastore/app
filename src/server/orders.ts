@@ -1,9 +1,11 @@
 import { randomInt } from "node:crypto";
-import { and, eq, lt } from "drizzle-orm";
+import { and, asc, eq, lt } from "drizzle-orm";
 import type { DB } from "@/db/connect";
 import { orderEvents, orderItems, orders, type AddressSnapshot } from "@/db/schema";
 import { STATUS_MESSAGE } from "@/lib/order-machine";
+import { env } from "./env";
 import { transitionOrder } from "./order-transition";
+import { razorpayOrderPayment } from "./razorpay";
 import type { Quote } from "./pricing";
 
 const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
@@ -64,14 +66,55 @@ export async function markOrderPaid(db: DB, orderId: number, paymentId: string |
   return r;
 }
 
-/** Unpaid orders older than a day move to "cancelled" through the state machine. Cheap; called on new checkouts. */
-export async function expireStaleOrders(db: DB, olderThanHours = 24) {
+/** How long a shopper has to finish paying before the order is closed (they can simply order again). */
+export const UNPAID_EXPIRY_HOURS = 2;
+
+/**
+ * Closes unpaid orders older than UNPAID_EXPIRY_HOURS. Runs from the hourly Worker cron and on new checkouts.
+ * Safe by design:
+ * - only `pending_payment` orders, through the state machine (compare-and-set, so a payment landing at the same
+ *   moment wins; nothing is restocked or emailed because nothing was taken or confirmed yet);
+ * - when the order reached the payment window, Razorpay is asked first: a captured payment for the full amount
+ *   marks the order PAID instead (a missed webhook), a payment still in progress leaves it alone, and if Razorpay
+ *   can't be reached the order is left for the next run. Only orders with no payment at all are cancelled.
+ * At most 25 per run.
+ */
+export async function expireStaleOrders(db: DB, olderThanHours = UNPAID_EXPIRY_HOURS) {
   const cutoff = new Date(Date.now() - olderThanHours * 3600e3);
   const stale = await db
-    .select({ id: orders.id })
+    .select({ id: orders.id, total: orders.total, rzp: orders.razorpayOrderId })
     .from(orders)
     .where(and(eq(orders.status, "pending_payment"), lt(orders.createdAt, cutoff)))
+    .orderBy(asc(orders.createdAt))
     .limit(25);
-  for (const o of stale) await transitionOrder(db, { orderId: o.id, to: "cancelled", actor: "system", source: "system", message: "Cancelled automatically: payment wasn’t completed within a day" });
-  return stale.length;
+  const done = { cancelled: 0, recovered: 0, skipped: 0 };
+  for (const o of stale) {
+    if (o.rzp && env.razorpayConfigured()) {
+      try {
+        const pay = await razorpayOrderPayment(o.rzp, o.total);
+        if (pay.state === "paid") {
+          const r = await markOrderPaid(db, o.id, pay.paymentId, "system");
+          r.ok ? done.recovered++ : done.skipped++;
+          continue;
+        }
+        if (pay.state === "pending") {
+          done.skipped++;
+          continue;
+        }
+      } catch (e) {
+        console.warn(`expireStaleOrders: couldn't check payment for order ${o.id}`, e);
+        done.skipped++;
+        continue;
+      }
+    }
+    const r = await transitionOrder(db, {
+      orderId: o.id,
+      to: "cancelled",
+      actor: "system",
+      source: "system",
+      message: `Closed automatically: payment wasn’t completed within ${olderThanHours} hours`,
+    });
+    r.ok ? done.cancelled++ : done.skipped++;
+  }
+  return done;
 }
