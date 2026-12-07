@@ -48,6 +48,8 @@ import { adminProcedure, protectedProcedure, router } from "../trpc";
 import { FAQ_A_MAX, FAQ_LIMIT, FAQ_Q_MAX } from "@/lib/rich-text";
 import { processStockAlerts } from "../stock-alerts";
 import { parseVideo, VIDEO_LIMIT } from "@/lib/video-embed";
+import { boxWorth } from "@/lib/box-worth";
+import { refreshBoxCosts } from "../box-cost";
 
 /** After stock or visibility changes: send any back-in-stock mails now instead of waiting for the hourly run. */
 const nudgeAlerts = (db: Parameters<typeof processStockAlerts>[0]) => processStockAlerts(db).catch((e) => console.warn("stock alerts", e));
@@ -208,7 +210,8 @@ export const adminRouter = router({
           /** Items that stop this box from being packed right now. */
           shortItems: mine.filter((c) => c.stock != null && c.stock < c.qty).map((c) => ({ id: c.productId, name: c.name, stock: Math.max(0, c.stock ?? 0) })),
           componentCost: mine.reduce((s, c) => s + c.cost * c.qty, 0),
-          componentValue: mine.filter((c) => c.visibility === "public").reduce((s, c) => s + c.price * c.qty, 0),
+          /** "Worth if bought separately" as shoppers see it (items + packing, not delivery). */
+          componentValue: boxWorth(mine),
           inBundles: comps.filter((c) => c.productId === p.id).map((c) => bundleNames.get(c.bundleId)).filter(Boolean) as string[],
         };
       });
@@ -254,6 +257,8 @@ export const adminRouter = router({
         for (const c of components) merged.set(c.productId, (merged.get(c.productId) ?? 0) + c.qty);
         await tx.insert(bundleItems).values([...merged].map(([productId, qty]) => ({ bundleId: pid!, productId, qty })));
       }
+      // Box cost always follows its contents (worked out here, not trusted from the form); boxes holding this item too.
+      await refreshBoxCosts(tx, data.kind === "bundle" ? { boxIds: [pid!] } : { itemIds: [pid!] });
       return { id: pid! };
     });
     await nudgeAlerts(ctx.db);
@@ -267,6 +272,7 @@ export const adminRouter = router({
         boost: z.number().int().min(-1000).max(1000).optional(),
         stock: z.number().int().min(0).nullable().optional(),
         price: z.number().int().min(0).optional(),
+        cost: z.number().int().min(0).optional(),
         visibility: z.enum(["public", "hidden", "internal"]).optional(),
         featured: z.boolean().optional(),
         comingSoon: z.boolean().optional(),
@@ -277,6 +283,7 @@ export const adminRouter = router({
       const { id, stock, ...patch } = input;
       if (Object.keys(patch).length) await ctx.db.update(products).set({ ...patch, updatedAt: new Date() }).where(eq(products.id, id));
       if (stock !== undefined) await setStock(ctx.db, id, stock, ctx.user.id, "Stock count corrected from the products table");
+      if (patch.cost !== undefined) await refreshBoxCosts(ctx.db, { itemIds: [id] });
       if (stock !== undefined || patch.visibility || patch.comingSoon === false) await nudgeAlerts(ctx.db);
       return { ok: true };
     }),
@@ -1065,6 +1072,7 @@ export const adminRouter = router({
     ]);
     const catName = new Map(cats.map((c) => [c.id, c.name]));
     const slugOf = new Map(rows.map((p) => [p.id, p.slug]));
+    const byId = new Map(rows.map((p) => [p.id, p]));
     return {
       categories: cats.map((c) => c.name),
       products: rows.map((p) => ({
@@ -1092,6 +1100,10 @@ export const adminRouter = router({
         photos: p.images,
         videos: p.videos,
         contents: comps.filter((c) => c.bundleId === p.id).map((c) => ({ url: slugOf.get(c.productId) ?? "?", qty: c.qty })),
+        worth:
+          p.kind === "bundle"
+            ? boxWorth(comps.filter((c) => c.bundleId === p.id).flatMap((c) => { const it = byId.get(c.productId); return it ? [{ ...it, qty: c.qty }] : []; }))
+            : null,
       })),
     };
   }),

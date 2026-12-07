@@ -12,6 +12,7 @@ import { shelfOf } from "@/lib/shelf";
 import { COLUMNS, VISIBILITY_LABEL, VISIBILITY_VALUE, type ColKey, type RawRow, type SheetName } from "@/lib/catalogue-sheet";
 import { faqsToText, parseFaqs, type Faq } from "@/lib/rich-text";
 import { parseVideo, VIDEO_LIMIT } from "@/lib/video-embed";
+import { refreshBoxCosts } from "./box-cost";
 import { normSku, SKU_RE, uniqueSku } from "@/lib/sku";
 import { inr, slugify } from "@/lib/utils";
 import { setStock } from "./stock";
@@ -338,19 +339,7 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
       await setStock(tx, idByUrl.get(p.url)!, p.patch.stock ?? null, opts.userId, "Stock count set from Excel");
     }
     // 4. Box costs follow their contents: boxes whose contents or item costs changed are worked out again.
-    const touched = await tx
-      .select({ bundleId: bundleItems.bundleId })
-      .from(bundleItems)
-      .where(costChanged.size ? inArray(bundleItems.productId, [...costChanged]) : sql`false`);
-    const boxes = new Set([...contentsChanged, ...touched.map((t) => t.bundleId)]);
-    for (const id of boxes) {
-      const [{ total }] = await tx
-        .select({ total: sql<number>`coalesce(sum(${products.cost} * ${bundleItems.qty}), 0)`.mapWith(Number) })
-        .from(bundleItems)
-        .innerJoin(products, eq(products.id, bundleItems.productId))
-        .where(and(eq(bundleItems.bundleId, id)));
-      await tx.update(products).set({ cost: total, updatedAt: new Date() }).where(eq(products.id, id));
-    }
+    await refreshBoxCosts(tx, { itemIds: [...costChanged], boxIds: [...contentsChanged] });
   });
   return { ...result, applied: true };
 }

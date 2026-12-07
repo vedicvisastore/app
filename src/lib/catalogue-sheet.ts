@@ -21,6 +21,7 @@ export type ColKey =
   | "price"
   | "mrp"
   | "cost"
+  | "worth"
   | "stock"
   | "visibility"
   | "pinRank"
@@ -66,9 +67,10 @@ export const COLUMNS: Column[] = [
   { key: "tagline", header: "Tagline", sheets: ["Products", "Boxes"], type: "text", clearable: true, width: 34, help: "One line under the name. Search engines also show it under the page title, so make it a clear 70 to 140 character summary with the words people search for. A dash clears it.", example: "Your first step into daily japa" },
   { key: "description", header: "Description", sheets: ["Products", "Boxes"], type: "longtext", clearable: true, width: 60, help: "The product page text, in short sections: a line starting with ## is a heading, a blank line starts a new paragraph, a line starting with - is a bullet point. The first paragraph is what search engines show when there is no tagline. A dash clears it.", example: "## About the Mala\nHand-knotted Tulsi beads for daily japa.\n\n## How to Use\n- Chant one mantra per bead\n- Keep it in a japa bag" },
   { key: "faqs", header: "FAQs", sheets: ["Products", "Boxes"], type: "faqs", clearable: true, width: 60, help: `Questions shown on the product page (and to search engines). Each one as Q: question, next line A: answer, a blank line between them; up to 12. If filled, it replaces the product's FAQs. A dash removes them all.`, example: "Q: How do I clean it?\nA: Wipe it with a dry cloth.\n\nQ: Is it gift packed?\nA: Yes, every order is packed with care." },
-  { key: "price", header: "Price ₹", sheets: ["Products", "Boxes"], type: "money", required: "new", width: 11, help: "Selling price in rupees.", example: "500" },
+  { key: "price", header: "Price ₹", sheets: ["Products", "Boxes"], type: "money", required: "new", width: 11, help: "Selling price in rupees. For Packing items it is what the item adds to a box's Worth (delivery items add nothing).", example: "500" },
   { key: "mrp", header: "MRP ₹", sheets: ["Products", "Boxes"], type: "money", clearable: true, width: 11, help: "Struck-through price. Shown only when higher than the price. A dash removes it.", example: "650" },
-  { key: "cost", header: "Cost ₹", sheets: ["Products", "Boxes"], type: "money", readOnly: ["Boxes"], width: 11, help: "What one unit costs you. For boxes it is worked out from the contents, so it is only shown.", example: "120" },
+  { key: "cost", header: "Cost ₹", sheets: ["Products", "Boxes"], type: "money", readOnly: ["Boxes"], width: 11, help: "What one unit costs you. For boxes it is worked out from the contents (packing and delivery included), so it is only shown.", example: "120" },
+  { key: "worth", header: "Worth ₹", sheets: ["Boxes"], type: "money", readOnly: ["Boxes"], width: 11, help: "What shoppers see as \"Worth ₹X if bought separately\": every item inside at its price, packing included, delivery not. Worked out from the contents, so it is only shown. To change it, change the items' prices on the Products sheet.", example: "1635" },
   { key: "stock", header: "Stock", sheets: ["Products", "Boxes"], type: "int", clearable: true, width: 9, help: "Units in hand. A number sets the count (recorded in the stock ledger). A dash stops tracking stock. Boxes usually leave this empty: they follow their items.", example: "40" },
   { key: "visibility", header: "Visibility", sheets: ["Products", "Boxes"], type: "choice", choices: VISIBILITY_CHOICES, width: 12, help: "In store; Only in boxes (page can be viewed, but it isn't sold on its own; single products only); Hidden (no page); or Packing (packing material and delivery, never shown). New products default to Hidden.", example: "In store" },
   { key: "pinRank", header: "Pin position", sheets: ["Products", "Boxes"], type: "int", clearable: true, width: 11, help: "1 shows first in the shop. A dash unpins.", example: "1" },

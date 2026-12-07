@@ -236,7 +236,7 @@ function Bundles() {
                       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                         {[
                           ["Your cost", inr(b.componentCost), "Items + packing"],
-                          ["Worth if bought separately", inr(b.componentValue), "Customer-facing items"],
+                          ["Worth if bought separately", inr(b.componentValue), "Items + packing, not delivery"],
                           ["Price", inr(b.price), b.mrp ? `MRP ${inr(b.mrp)}` : "No MRP"],
                           ["Can pack now", String(b.available ?? "No limit"), "From current stock"],
                         ].map(([k, v, h]) => (

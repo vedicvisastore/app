@@ -1,3 +1,4 @@
+import { boxWorth } from "@/lib/box-worth";
 import { searchProducts } from "@/lib/search";
 import { discountState } from "@/lib/discount-status";
 import { nsKey, secondsUntilNext, sharedCached } from "./cache";
@@ -102,16 +103,6 @@ export async function availability(db: DB, list: Pick<Product, "id" | "kind" | "
 }
 
 /** Packing items that are a service, not part of the box the shopper keeps (left out of "worth"). */
-const NOT_IN_BOX = /deliver|shipping|courier|postage/i;
-
-/**
- * What a box is worth bought piece by piece: every item inside at its own price, plus the box itself (owner,
- * 2026-12-07: the printed box is a reusable DIY/puzzle piece, so its packing parts count at the prices set on them
- * in admin). Delivery lines are never counted. Hidden items count too: they are in the box.
- */
-export function boxWorth(comps: { price: number; qty: number; visibility: string; name: string }[]) {
-  return comps.filter((c) => !(c.visibility === "internal" && NOT_IN_BOX.test(c.name))).reduce((s, c) => s + c.price * c.qty, 0);
-}
 
 export type CardProduct = {
   id: number;

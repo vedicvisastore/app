@@ -23,6 +23,8 @@ export type CatalogueData = {
     price: number;
     mrp: number | null;
     cost: number;
+    /** Boxes: "worth if bought separately" (shown only). */
+    worth?: number | null;
     stock: number | null;
     visibility: "public" | "hidden" | "internal";
     pinRank: number | null;
@@ -81,6 +83,7 @@ export async function buildCatalogueWorkbook(data: CatalogueData): Promise<Blob>
         price: rupees(p.price),
         mrp: p.mrp != null ? rupees(p.mrp) : "",
         cost: rupees(p.cost),
+        worth: p.worth != null ? rupees(p.worth) : "",
         stock: p.stock ?? "",
         visibility: VISIBILITY_LABEL[p.visibility === "public" && p.boxOnly ? "boxonly" : p.visibility],
         pinRank: p.pinRank ?? "",
@@ -139,7 +142,7 @@ function readMe(ws: ExcelJS.Worksheet) {
     "Nothing is ever deleted by this file. To hide a product, set Visibility to Hidden.",
     "A dash (-) clears an optional value (admin name, category, tagline, description, FAQs, MRP, pin, launch date). In Stock, a dash stops tracking stock.",
     "Single items go on the Products sheet, boxes and sets on the Boxes sheet.",
-    "Box contents: one item per line, as URL (or SKU) x quantity. Filling it replaces the box's list. Box cost is worked out from its contents.",
+    "Box contents: one item per line, as URL (or SKU) x quantity. Filling it replaces the box's list. Box cost and Worth are worked out from its contents (Worth = items and packing at their prices, not delivery).",
     "Upload the file in Admin → Excel. You'll see every change and any problem before anything is saved.",
   ];
   rules.forEach((r, i) => {

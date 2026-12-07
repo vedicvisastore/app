@@ -50,6 +50,7 @@ export function VideoSection({
         <h2 id="videos">{title}</h2>
         <p className="mt-3 text-lg leading-relaxed text-ink-soft">{lede}</p>
         <a href={first.url} target="_blank" rel="noopener noreferrer" className="mt-5 inline-flex min-h-11 items-center gap-1.5 font-bold text-royal hover:underline">
+          <PlatformIcon kind={first.kind} />
           {watch.replace("{platform}", platform(first))}
           <ArrowUpRight className="size-4" aria-hidden />
         </a>
@@ -82,7 +83,10 @@ export function VideoSection({
                   <Play className="ml-1 size-6 fill-shyam text-shyam" />
                 </span>
               </span>
-              <span className="absolute bottom-3 left-3 rounded-full bg-black/45 px-2.5 py-1 text-xs font-bold text-white backdrop-blur-sm">{platform(v)}</span>
+              <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-black/45 py-1 pr-2.5 pl-1.5 text-xs font-bold text-white backdrop-blur-sm">
+                <PlatformIcon kind={v.kind} />
+                {platform(v)}
+              </span>
             </button>
           </li>
         ))}
@@ -127,5 +131,33 @@ export function VideoSection({
         )}
       </dialog>
     </div>
+  );
+}
+
+/** Small brand marks for the tags and the link (drawn here; brand icons aren't in our icon set). */
+function PlatformIcon({ kind }: { kind: VideoEmbed["kind"] }) {
+  if (kind === "youtube")
+    return (
+      <svg viewBox="0 0 24 24" className="size-4 shrink-0" aria-hidden>
+        <rect x="1.5" y="4.5" width="21" height="15" rx="4.5" fill="#FF0000" />
+        <path d="M10 8.8v6.4l5.6-3.2z" fill="#fff" />
+      </svg>
+    );
+  return (
+    <svg viewBox="0 0 24 24" className="size-4 shrink-0" aria-hidden>
+      <defs>
+        <radialGradient id="vv-ig" cx="30%" cy="107%" r="150%">
+          <stop offset="0" stopColor="#fdf497" />
+          <stop offset=".05" stopColor="#fdf497" />
+          <stop offset=".45" stopColor="#fd5949" />
+          <stop offset=".6" stopColor="#d6249f" />
+          <stop offset=".9" stopColor="#285AEB" />
+        </radialGradient>
+      </defs>
+      <rect x="2" y="2" width="20" height="20" rx="6" fill="url(#vv-ig)" />
+      <rect x="6.5" y="6.5" width="11" height="11" rx="3.5" fill="none" stroke="#fff" strokeWidth="1.7" />
+      <circle cx="12" cy="12" r="2.7" fill="none" stroke="#fff" strokeWidth="1.7" />
+      <circle cx="16.4" cy="7.6" r="1" fill="#fff" />
+    </svg>
   );
 }
