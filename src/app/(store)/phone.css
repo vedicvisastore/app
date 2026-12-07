@@ -1,0 +1,20 @@
+/* Phone first (most shoppers are on phones). Below 1024px a fixed bar sits at the bottom (tab bar, or the buy bar on
+   product pages); --vv-bottom-bar (set by src/components/site/bottom-bar.ts) keeps room for it under the page. */
+@media (max-width: 1023.98px) {
+  body { padding-bottom: var(--vv-bottom-bar, 0px); }
+}
+@media (min-width: 1024px) {
+  :root { --vv-bottom-bar: 0px !important; }
+}
+
+.vv-buybar {
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.3, 1), opacity 0.2s ease;
+}
+.vv-buybar[data-shown="false"] {
+  transform: translateY(110%);
+  opacity: 0;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vv-buybar { transition: none; }
+}

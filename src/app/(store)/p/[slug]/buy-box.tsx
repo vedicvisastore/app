@@ -1,6 +1,9 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ShoppingBag } from "lucide-react";
+import { useBottomSpace, useRegisterBuyBar } from "@/components/site/bottom-bar";
+import { inr } from "@/lib/utils";
 import { useCart } from "@/components/cart/cart-context";
 import { QtyStepper } from "@/components/cart/cart-drawer";
 import { Button } from "@/components/ui";
@@ -8,12 +11,26 @@ import { useContent } from "@/components/site/content-context";
 import { fmt } from "@/content/defaults";
 import { NotifyMe } from "./notify-me";
 
-export function BuyBox({ productId, available, name, upcoming, instagram }: { productId: number; available: number | null; name: string; upcoming?: string | null; instagram?: string | null }) {
+export function BuyBox({ productId, available, name, upcoming, instagram, price, mrp }: { productId: number; available: number | null; name: string; upcoming?: string | null; instagram?: string | null; price?: number; mrp?: number | null }) {
   const c = useContent().product;
   const cart = useCart();
   const router = useRouter();
   const [qty, setQty] = useState(1);
   const soldOut = available === 0;
+  const buyable = !upcoming && !soldOut;
+
+  // Phones: when the buttons below scroll out of view, a buy bar takes the place of the bottom tab bar.
+  const buttons = useRef<HTMLDivElement>(null);
+  const [offscreen, setOffscreen] = useState(false);
+  useRegisterBuyBar(buyable);
+  useBottomSpace(buyable);
+  useEffect(() => {
+    const el = buttons.current;
+    if (!el || !buyable) return;
+    const io = new IntersectionObserver(([e]) => setOffscreen(!e.isIntersecting), { rootMargin: "0px 0px -64px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [buyable]);
 
   if (upcoming)
     return (
@@ -51,7 +68,7 @@ export function BuyBox({ productId, available, name, upcoming, instagram }: { pr
         )}
         {available != null && available <= 5 && <span className="text-sm font-bold text-gold-ink">Only {available} left</span>}
       </div>
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+      <div ref={buttons} className="mt-4 grid gap-3 sm:grid-cols-2">
         {inCart > 0 ? (
           <Button size="lg" onClick={() => cart.setOpen(true)}>
             {c.viewCart}
@@ -79,6 +96,40 @@ export function BuyBox({ productId, available, name, upcoming, instagram }: { pr
         >
           {c.buyNow}
         </Button>
+      </div>
+
+      <div
+        className="vv-buybar fixed inset-x-0 bottom-0 z-[340] border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_20px_-12px_rgb(0_0_0/0.25)] backdrop-blur-md lg:hidden"
+        data-shown={offscreen}
+        aria-hidden={!offscreen}
+        inert={!offscreen}
+      >
+        <div className="wrap flex h-16 items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[13px] text-ink-soft">{name}</p>
+            {price != null && (
+              <p className="flex items-baseline gap-1.5 leading-tight">
+                <span className="text-lg font-bold tabular-nums">{inr(price)}</span>
+                {mrp != null && mrp > price && <span className="text-[13px] text-ink-mute tabular-nums line-through">{inr(mrp)}</span>}
+              </p>
+            )}
+          </div>
+          {inCart > 0 ? (
+            <Button className="h-12 shrink-0 px-5" onClick={() => cart.setOpen(true)}>
+              <ShoppingBag className="size-4" aria-hidden /> {c.viewCart} ({inCart})
+            </Button>
+          ) : (
+            <Button
+              className="h-12 shrink-0 px-5"
+              onClick={() => {
+                cart.add(productId, qty);
+                setQty(1);
+              }}
+            >
+              {c.addToCart}
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   );

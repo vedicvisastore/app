@@ -1,14 +1,15 @@
 "use client";
-import { BadgePercent, CalendarHeart, ChevronDown, ChevronRight, Info, Menu, MessageCircle, Package, RotateCcw, Search, ShoppingBag, Sparkles, Truck, User, X } from "lucide-react";
+import { BadgePercent, BookOpen, CalendarHeart, ChevronDown, ChevronRight, Home, LayoutGrid, type LucideIcon, Menu, MessageCircle, Package, RotateCcw, Search, ShoppingBag, Sparkles, Truck, User, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
 import type { RibbonItem } from "@/lib/settings-defaults";
 import type { ShopLink } from "@/lib/shop-links";
 import { cn } from "@/lib/utils";
 import { useCart } from "../cart/cart-context";
 import { useContent, useImages } from "./content-context";
+import { useBottomSpace, useBuyBarOnPage } from "./bottom-bar";
 
 export type MenuFestival = { name: string; slug: string; accent: string };
 export type MenuCategory = { name: string; slug: string };
@@ -36,6 +37,10 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
   const [search, setSearch] = useState(false);
   const [q, setQ] = useState("");
   const [bump, setBump] = useState(false);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const buyBar = useBuyBarOnPage();
+  const hideTabs = /^\/(checkout|login)(\/|$)/.test(pathname) || (pathname.startsWith("/p/") && buyBar);
+  useBottomSpace(!hideTabs);
 
   useEffect(() => {
     setMenu(false);
@@ -59,21 +64,45 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
   }, [menu]);
 
   const cats = categories.filter((c) => c.slug !== "bhakti-boxes-kits");
-  const links = [
-    { href: "/new", label: copy.newLaunches },
-    { href: "/deals", label: copy.deals, dot: "bg-gulal" },
-    ...festivals.map((f) => ({ href: `/c/${f.slug}`, label: f.name, dot: DOT[f.accent] ?? "bg-gulal" })),
-  ];
   // Top-level menu: boxes and single items get their own links; any other sets go under "Kits & sets".
   const boxes = sets.find((s) => s.slug === "bhakti-boxes");
   const items = sets.find((s) => s.slug === "items");
   const kits = sets.filter((s) => s !== boxes && s !== items);
-  const help = [
-    { href: "/track", label: copy.track },
-    { href: signedIn ? "/account" : "/login?next=/account", label: copy.orders },
-    { href: "/contact", label: copy.contact },
-    { href: "/shipping", label: copy.shipping },
+  const setLeaf = (s: ShopLink): NavEntry => ({ id: `set:${s.slug}`, label: s.label, href: s.href, slug: s.slug, chip: true });
+  /**
+   * THE menu: desktop row, phone drawer and phone chip row all render from this one list,
+   * so a future editable menu only has to produce it.
+   */
+  const nav: NavEntry[] = [
+    {
+      id: "shop",
+      label: copy.shop,
+      href: "/shop",
+      columns: [
+        { label: copy.byType, items: sets.map(setLeaf) },
+        { label: copy.byCategory, items: cats.map((c) => ({ id: `cat:${c.slug}`, label: c.name, href: `/shop?category=${c.slug}` })) },
+      ],
+    },
+    ...[boxes, items].filter((s) => !!s).map(setLeaf),
+    ...(kits.length ? [{ id: "kits", label: copy.kits, items: kits.map(setLeaf) }] : []),
+    { id: "new", label: copy.newLaunches, href: "/new", icon: Sparkles, hint: copy.newHint, chip: true },
+    { id: "deals", label: copy.deals, href: "/deals", dot: "bg-gulal", icon: BadgePercent, hint: copy.dealsHint, chip: true, tone: "gulal" },
+    ...festivals.map((f) => ({ id: `page:${f.slug}`, label: f.name, href: `/c/${f.slug}`, dot: DOT[f.accent] ?? "bg-gulal", icon: CalendarHeart, hint: copy.specialHint, chip: true })),
+    { id: "about", label: copy.about, href: "/about", icon: BookOpen, hint: copy.aboutHint, chip: true },
+    {
+      id: "help",
+      label: copy.help,
+      align: "right",
+      items: [
+        { id: "track", label: copy.track, href: "/track", icon: Truck, chip: true },
+        { id: "orders", label: copy.orders, href: signedIn ? "/account" : "/login?next=/account", icon: Package },
+        { id: "contact", label: copy.contact, href: "/contact", icon: MessageCircle },
+        { id: "shipping", label: copy.shipping, href: "/shipping", icon: RotateCcw },
+      ],
+    },
   ];
+  const quick = chipsOf(nav);
+  const drawer = drawerOf(nav, copy.explore);
   const navLink = (active: boolean) => cn("vv-menu-item flex items-center gap-2 py-3 text-[1.0625rem] font-medium whitespace-nowrap transition-colors hover:text-gold", active ? "font-bold text-gold" : "text-white");
   const isActive = (href: string) => pathname === href.split("?")[0];
 
@@ -118,7 +147,7 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
 
       <header className="vv-header sticky top-0 z-[300] border-b border-line bg-paper lg:border-b-0" data-s="header">
         {/* Top row: search · logo (centre) · account and cart */}
-        <div className="wrap grid h-[84px] grid-cols-[1fr_auto_1fr] items-center gap-3 sm:h-[92px] lg:h-[120px]">
+        <div className="wrap grid h-16 grid-cols-[1fr_auto_1fr] items-center gap-3 sm:h-[92px] lg:h-[120px]">
           <div className="flex items-center gap-1">
             <button className={cn(iconBtn, "-ml-2 lg:hidden")} onClick={() => setMenu(true)} aria-label="Open menu" aria-expanded={menu}>
               <Menu className="size-5" />
@@ -135,7 +164,7 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
           </div>
 
           <Link href="/" className="justify-self-center" aria-label="VedicVisa home">
-            <Image src={logo} data-vv-img="brand.logo" alt="VedicVisa" width={900} height={591} priority className="h-[66px] w-auto sm:h-[74px] lg:h-[100px]" />
+            <Image src={logo} data-vv-img="brand.logo" alt="VedicVisa" width={900} height={591} priority className="h-[50px] w-auto sm:h-[74px] lg:h-[100px]" />
           </Link>
 
           <div className="flex items-center justify-end gap-1">
@@ -168,87 +197,63 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
         {/* Second row (desktop): the menu */}
         <nav className="vv-menu hidden bg-shyam lg:block" aria-label="Main" data-s="menu">
           <ul className="wrap flex h-14 items-center justify-center gap-6 xl:gap-9">
-            <li>
-              <Dropdown label={copy.shop} active={pathname === "/shop"} pathname={pathname} wide>
-                <div className="grid grid-cols-[1fr_1.6fr] gap-6">
-                  <div>
-                    <p className="mb-3 text-xs font-bold tracking-[0.08em] text-ink-mute uppercase">{copy.byType}</p>
-                    <ul className="space-y-1">
-                      {sets.map((s) => (
-                        <li key={s.href}>
-                          <Link href={s.href} className="font-display block py-1 text-xl text-ink hover:text-ink">
-                            {s.label}
+            {nav.map((e) => (
+              <li key={e.id}>
+                {e.columns ? (
+                  <Dropdown label={e.label} active={pathname === e.href} pathname={pathname} wide>
+                    <div className="grid grid-cols-[1fr_1.6fr] gap-6">
+                      <div>
+                        <p className="mb-3 text-xs font-bold tracking-[0.08em] text-ink-mute uppercase">{e.columns[0].label}</p>
+                        <ul className="space-y-1">
+                          {e.columns[0].items.map((s) => (
+                            <li key={s.id}>
+                              <Link href={s.href!} className="font-display block py-1 text-xl text-ink hover:text-ink">
+                                {s.label}
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                        <Link href={e.href!} className="mt-4 inline-flex items-center gap-1 py-1 text-[1.0625rem] font-bold text-royal underline-offset-4 hover:underline">
+                          {copy.shopAll} <ChevronRight className="size-5" aria-hidden />
+                        </Link>
+                      </div>
+                      <div>
+                        <p className="mb-3 text-xs font-bold tracking-[0.08em] text-ink-mute uppercase">{e.columns[1].label}</p>
+                        <ul className={cn("gap-x-6", e.columns[1].items.length > 9 ? "columns-2" : "")} data-vv-section="/admin/menu" data-vv-label="Edit menu">
+                          {e.columns[1].items.map((c) => (
+                            <li key={c.id}>
+                              <Link href={c.href!} className="block py-1 text-[0.95rem] text-ink-soft hover:text-ink">
+                                {c.label}
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
+                  </Dropdown>
+                ) : e.items ? (
+                  <Dropdown label={e.label} active={e.align === "right" && e.items.some((c) => c.id !== "orders" && isActive(c.href!))} pathname={pathname} alignRight={e.align === "right"}>
+                    <ul className={e.align === "right" ? "space-y-0.5" : "space-y-1"}>
+                      {e.items.map((c) => (
+                        <li key={c.id}>
+                          <Link
+                            href={c.href!}
+                            className={e.align === "right" ? "block rounded-lg px-2 py-1.5 text-[0.95rem] whitespace-nowrap text-ink-soft hover:bg-sky/60 hover:text-ink" : "font-display block py-1 text-xl whitespace-nowrap text-ink hover:text-ink"}
+                          >
+                            {c.label}
                           </Link>
                         </li>
                       ))}
                     </ul>
-                    <Link href="/shop" className="mt-4 inline-flex items-center gap-1 py-1 text-[1.0625rem] font-bold text-royal underline-offset-4 hover:underline">
-                      {copy.shopAll} <ChevronRight className="size-5" aria-hidden />
-                    </Link>
-                  </div>
-                  <div>
-                    <p className="mb-3 text-xs font-bold tracking-[0.08em] text-ink-mute uppercase">{copy.byCategory}</p>
-                    <ul className={cn("gap-x-6", cats.length > 9 ? "columns-2" : "")} data-vv-section="/admin/menu" data-vv-label="Edit menu">
-                      {cats.map((c) => (
-                        <li key={c.slug}>
-                          <Link href={`/shop?category=${c.slug}`} className="block py-1 text-[0.95rem] text-ink-soft hover:text-ink">
-                            {c.name}
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-              </Dropdown>
-            </li>
-            {[boxes, items].filter((s) => !!s).map((s) => (
-              <li key={s.slug}>
-                <Link href={s.href} className={navLink(false)}>
-                  {s.label}
-                </Link>
+                  </Dropdown>
+                ) : (
+                  <Link href={e.href!} aria-current={!e.slug && isActive(e.href!) ? "page" : undefined} className={navLink(!e.slug && isActive(e.href!))}>
+                    {e.dot && <span className={cn("size-1.5 rounded-full", e.dot)} aria-hidden />}
+                    {e.label}
+                  </Link>
+                )}
               </li>
             ))}
-            {kits.length > 0 && (
-            <li>
-              <Dropdown label={copy.kits} active={false} pathname={pathname}>
-                <ul className="space-y-1">
-                  {kits.map((s) => (
-                    <li key={s.href}>
-                      <Link href={s.href} className="font-display block py-1 text-xl whitespace-nowrap text-ink hover:text-ink">
-                        {s.label}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </Dropdown>
-            </li>
-            )}
-            {links.map((l) => (
-              <li key={l.href}>
-                <Link href={l.href} aria-current={isActive(l.href) ? "page" : undefined} className={navLink(isActive(l.href))}>
-                  {"dot" in l && l.dot && <span className={cn("size-1.5 rounded-full", l.dot)} aria-hidden />}
-                  {l.label}
-                </Link>
-              </li>
-            ))}
-            <li>
-              <Link href="/about" aria-current={isActive("/about") ? "page" : undefined} className={navLink(isActive("/about"))}>
-                {copy.about}
-              </Link>
-            </li>
-            <li>
-              <Dropdown label={copy.help} active={["/track", "/contact", "/shipping"].includes(pathname)} pathname={pathname} alignRight>
-                <ul className="space-y-0.5">
-                  {help.map((h) => (
-                    <li key={h.href}>
-                      <Link href={h.href} className="block rounded-lg px-2 py-1.5 text-[0.95rem] whitespace-nowrap text-ink-soft hover:bg-sky/60 hover:text-ink">
-                        {h.label}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </Dropdown>
-            </li>
           </ul>
         </nav>
 
@@ -256,7 +261,7 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
           <form className="border-t border-line bg-paper lg:hidden" onSubmit={submitSearch} role="search">
             <div className="wrap flex items-center gap-3 py-3">
               <Search className="size-5 text-ink-mute" aria-hidden />
-              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={copy.searchPlaceholder} className="h-10 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-ink-mute" aria-label="Search products" />
+              <input ref={searchInput} autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={copy.searchPlaceholder} className="h-11 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-ink-mute" aria-label="Search products" />
               <button type="button" onClick={() => setSearch(false)} className={iconBtn} aria-label="Close search">
                 <X className="size-5" />
               </button>
@@ -265,7 +270,50 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
         )}
       </header>
 
-      {/* Mobile menu: colourful set tiles, quick links, category chips, help with icons */}
+      {/* Phones: everything the desktop menu has, as one swipeable chip row (scrolls away with the page) */}
+      <Suspense fallback={<QuickNav items={quick} here={pathname} />}>
+        <QuickNavLive items={quick} pathname={pathname} />
+      </Suspense>
+
+      {/* Phones: bottom tab bar (the product page swaps it for its buy bar) */}
+      {!hideTabs && (
+        <nav className="vv-tabbar fixed inset-x-0 bottom-0 z-[340] border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden" aria-label="Phone" data-s="tabbar">
+          <ul className="grid h-16 grid-cols-5">
+            <TabLink href="/" label={copy.tabHome} active={pathname === "/"} icon={Home} />
+            <TabLink href="/shop" label={copy.tabShop} active={pathname === "/shop"} icon={LayoutGrid} />
+            <li>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenu(false);
+                  setSearch(true);
+                  window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+                  requestAnimationFrame(() => searchInput.current?.focus());
+                }}
+                className={tabCls(search)}
+                aria-expanded={search}
+              >
+                <Search className="size-[22px]" aria-hidden />
+                {copy.tabSearch}
+              </button>
+            </li>
+            <li>
+              <button type="button" onClick={() => cart.setOpen(true)} className={tabCls(false)} aria-label={`${copy.tabCart}, ${cart.count} items`}>
+                <span className="relative">
+                  <ShoppingBag className="size-[22px]" aria-hidden />
+                  {cart.count > 0 && (
+                    <span className="absolute -top-1.5 -right-2.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-gold px-1 text-[10px] font-bold text-shyam">{cart.count}</span>
+                  )}
+                </span>
+                {copy.tabCart}
+              </button>
+            </li>
+            <TabLink href={signedIn ? "/account" : "/login"} label={signedIn ? copy.tabAccount : copy.tabLogin} active={pathname.startsWith("/account")} icon={User} />
+          </ul>
+        </nav>
+      )}
+
+      {/* Phone menu (built from `nav`): set tiles + categories, Explore rows (new, deals, pages, about), Help rows, account */}
       <div className={cn("fixed inset-0 z-[400] overflow-hidden lg:hidden", !menu && "pointer-events-none invisible")} aria-hidden={!menu}>
         <div className={cn("absolute inset-0 bg-shyam/45 backdrop-blur-[2px] transition-opacity", menu ? "opacity-100" : "opacity-0")} onClick={() => setMenu(false)} />
         <nav
@@ -293,80 +341,73 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
           </div>
 
           <div className="space-y-6 px-4 pt-5">
-            {/* Sets and single items as bold colour tiles */}
-            <section>
-              <div className="mb-2 flex items-center justify-between">
-                <p className="vv-drawer-kicker">{copy.byType}</p>
-                <Link href="/shop" className="-mr-1 inline-flex min-h-11 items-center gap-1 px-1 text-base font-bold text-royal">
-                  {copy.shopAll} <ChevronRight className="size-5" aria-hidden />
-                </Link>
-              </div>
-              <ul className="grid grid-cols-2 gap-2.5">
-                {sets.map((s, i) => {
-                  const t = TILE[i % TILE.length];
-                  return (
-                    <li key={s.href} className="vv-drawer-item" style={{ ["--i" as string]: i }}>
-                      <Link href={s.href} className={cn("relative flex h-24 flex-col justify-end overflow-hidden rounded-2xl p-3 transition-transform active:scale-[0.97]", t)}>
-                        <span className="deva pointer-events-none absolute -top-2 -right-1 text-[3.4rem] leading-none opacity-20" lang="sa" aria-hidden>
-                          {SET_WORD[s.slug] ?? "॥"}
-                        </span>
-                        <span className="relative font-display text-[1.15rem] leading-tight">{s.label}</span>
+            {drawer.map((block, bi) =>
+              block.kind === "shop" ? (
+                <section key={block.entry.id} className="space-y-5">
+                  {/* Sets and single items as bold colour tiles */}
+                  <div>
+                    <div className="mb-2 flex items-center justify-between">
+                      <p className="vv-drawer-kicker">{block.entry.columns![0].label}</p>
+                      <Link href={block.entry.href!} className="-mr-1 inline-flex min-h-11 items-center gap-1 px-1 text-base font-bold text-royal">
+                        {copy.shopAll} <ChevronRight className="size-5" aria-hidden />
                       </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-
-            {/* New, deals and live custom pages as quick pills */}
-            <section className="vv-drawer-item flex flex-wrap gap-2" style={{ ["--i" as string]: sets.length }}>
-              {links.map((l) => {
-                const Icon = l.href === "/new" ? Sparkles : l.href === "/deals" ? BadgePercent : CalendarHeart;
-                return (
-                  <Link key={l.href} href={l.href} className={cn("inline-flex h-10 items-center gap-1.5 rounded-full border px-4 text-sm font-bold", l.href === "/deals" ? "border-gulal/30 bg-gulal-soft text-gulal" : "border-line bg-paper-2 text-ink")}>
-                    <Icon className="size-4" aria-hidden />
-                    {l.label}
-                  </Link>
-                );
-              })}
-            </section>
-
-            {cats.length > 0 && (
-              <section className="vv-drawer-item" style={{ ["--i" as string]: sets.length + 1 }}>
-                <p className="vv-drawer-kicker mb-2.5">{copy.byCategory}</p>
-                <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-1.5">
-                  {cats.map((c, i) => (
-                    <Link key={c.slug} href={`/shop?category=${c.slug}`} className={cn("shrink-0 rounded-full border-2 bg-paper px-3.5 py-2 text-sm font-bold whitespace-nowrap text-ink", CHIP[i % CHIP.length])}>
-                      {c.name}
-                    </Link>
-                  ))}
-                </div>
-              </section>
+                    </div>
+                    <ul className="grid grid-cols-2 gap-2.5">
+                      {block.entry.columns![0].items.map((s, i) => (
+                        <li key={s.id} className="vv-drawer-item" style={{ ["--i" as string]: i }}>
+                          <Link href={s.href!} className={cn("relative flex h-[5.5rem] flex-col justify-end overflow-hidden rounded-2xl p-3 transition-transform active:scale-[0.97]", TILE[i % TILE.length])}>
+                            <span className="deva pointer-events-none absolute -top-2 -right-1 text-[3.4rem] leading-none opacity-20" lang="sa" aria-hidden>
+                              {SET_WORD[s.slug ?? ""] ?? "॥"}
+                            </span>
+                            <span className="relative font-display text-[1.15rem] leading-tight">{s.label}</span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  {block.entry.columns![1].items.length > 0 && (
+                    <div className="vv-drawer-item" style={{ ["--i" as string]: 4 }}>
+                      <p className="vv-drawer-kicker mb-2">{block.entry.columns![1].label}</p>
+                      <div className="flex flex-wrap gap-2">
+                        {block.entry.columns![1].items.map((c, i) => (
+                          <Link key={c.id} href={c.href!} className={cn("inline-flex h-10 shrink-0 items-center rounded-full border-2 bg-paper px-3.5 text-sm font-bold whitespace-nowrap text-ink", CHIP[i % CHIP.length])}>
+                            {c.label}
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </section>
+              ) : (
+                <section key={block.title} className="vv-drawer-item" style={{ ["--i" as string]: 5 + bi }}>
+                  <p className="vv-drawer-kicker mb-1.5">{block.title}</p>
+                  <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-paper-2/60">
+                    {block.rows.map((r) => {
+                      const Icon = r.icon ?? ChevronRight;
+                      return (
+                        <li key={r.id}>
+                          <Link href={r.href!} aria-current={isActive(r.href!) ? "page" : undefined} className="flex min-h-14 items-center gap-3 px-3.5 py-2.5 text-ink active:bg-sky aria-[current=page]:bg-sky/70">
+                            <span className={cn("relative grid size-9 shrink-0 place-items-center rounded-full shadow-lift", r.tone === "gulal" ? "bg-gulal-soft text-gulal" : "bg-paper text-royal")}>
+                              <Icon className="size-[18px]" aria-hidden />
+                              {r.dot && r.tone !== "gulal" && <span className={cn("absolute top-0 right-0 size-2 rounded-full ring-2 ring-paper", r.dot)} aria-hidden />}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-[1rem] leading-snug font-bold">{r.label}</span>
+                              {r.hint && <span className="block truncate text-[0.8125rem] text-ink-mute">{r.hint}</span>}
+                            </span>
+                            <ChevronRight className="size-4 shrink-0 text-ink-mute" aria-hidden />
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ),
             )}
 
-            <section className="vv-drawer-item" style={{ ["--i" as string]: sets.length + 2 }}>
-              <p className="vv-drawer-kicker mb-1.5">{copy.help}</p>
-              <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-paper-2/60">
-                {[...help, { href: "/about", label: copy.about }].map((h) => {
-                  const Icon = HELP_ICON[h.href.split("?")[0]] ?? Info;
-                  return (
-                    <li key={h.href}>
-                      <Link href={h.href} className="flex items-center gap-3 px-3.5 py-3 text-[0.98rem] text-ink active:bg-sky">
-                        <span className="grid size-8 place-items-center rounded-full bg-paper text-royal shadow-lift">
-                          <Icon className="size-4" aria-hidden />
-                        </span>
-                        <span className="flex-1">{h.label}</span>
-                        <ChevronRight className="size-4 text-ink-mute" aria-hidden />
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-
-            <div className="vv-drawer-item flex flex-col gap-2" style={{ ["--i" as string]: sets.length + 3 }}>
+            <div className="vv-drawer-item flex flex-col gap-2" style={{ ["--i" as string]: 5 + drawer.length }}>
               <Link href={signedIn ? "/account" : "/login"} className="flex h-12 items-center justify-center gap-2 rounded-full bg-gold font-bold text-shyam shadow-lift">
-                <User className="size-4" aria-hidden /> {signedIn ? "Your Account and Orders" : "Log In"}
+                <User className="size-4" aria-hidden /> {signedIn ? copy.accountButton : copy.loginButton}
               </Link>
               {isAdmin && (
                 <Link href="/admin" className="flex h-11 items-center justify-center rounded-full border border-line font-bold text-gold-ink">
@@ -385,11 +426,134 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
   );
 }
 
+type QuickItem = { href: string; label: string; dot?: string };
+
+type NavEntry = {
+  id: string;
+  label: string;
+  href?: string;
+  /** Set/group slug (boxes, items, japa-sets…) for its Sanskrit tile word. */
+  slug?: string;
+  dot?: string;
+  icon?: LucideIcon;
+  /** Short line under the label in the phone menu. */
+  hint?: string;
+  tone?: "gulal";
+  /** Shown in the phone chip row under the header. */
+  chip?: boolean;
+  align?: "right";
+  /** A small menu (Kits & sets, Help). */
+  items?: NavEntry[];
+  /** The big Shop panel: [sets, categories]. */
+  columns?: { label: string; items: NavEntry[] }[];
+};
+
+/** Phone chip row: every entry marked `chip`, in menu order, each link once. */
+function chipsOf(nav: NavEntry[]): QuickItem[] {
+  const seen = new Set<string>();
+  const out: QuickItem[] = [];
+  const walk = (list: NavEntry[]) => {
+    for (const e of list) {
+      if (e.chip && e.href && !seen.has(e.href)) {
+        seen.add(e.href);
+        out.push({ href: e.href, label: e.label, dot: e.dot });
+      }
+      e.columns?.forEach((c) => walk(c.items));
+      if (e.items) walk(e.items);
+    }
+  };
+  walk(nav);
+  return out;
+}
+
+type DrawerBlock = { kind: "shop"; entry: NavEntry } | { kind: "rows"; title: string; rows: NavEntry[] };
+
+/**
+ * Phone drawer: the Shop panel as tiles + category chips, every other top-level link as a row
+ * under "Explore", and each small menu (Help…) as its own list. Links already on screen are not repeated.
+ */
+function drawerOf(nav: NavEntry[], exploreTitle: string): DrawerBlock[] {
+  const seen = new Set<string>();
+  const blocks: DrawerBlock[] = [];
+  const explore: NavEntry[] = [];
+  const groups: DrawerBlock[] = [];
+  for (const e of nav) {
+    if (e.columns) {
+      blocks.push({ kind: "shop", entry: e });
+      e.columns.forEach((c) => c.items.forEach((i) => i.href && seen.add(i.href)));
+    }
+  }
+  for (const e of nav) {
+    if (e.columns) continue;
+    if (e.items) {
+      const rows = e.items.filter((i) => i.href && !seen.has(i.href));
+      rows.forEach((i) => seen.add(i.href!));
+      if (rows.length) groups.push({ kind: "rows", title: e.label, rows });
+    } else if (e.href && !seen.has(e.href)) {
+      seen.add(e.href);
+      explore.push(e);
+    }
+  }
+  if (explore.length) blocks.push({ kind: "rows", title: exploreTitle, rows: explore });
+  return [...blocks, ...groups];
+}
+
+
+function QuickNavLive({ items, pathname }: { items: QuickItem[]; pathname: string }) {
+  const params = useSearchParams().toString();
+  return <QuickNav items={items} here={params ? `${pathname}?${params}` : pathname} />;
+}
+
+/** Phone chip row: sets, new, deals, custom pages, track. The chip for the page you're on is filled. */
+function QuickNav({ items, here }: { items: QuickItem[]; here: string }) {
+  const ref = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>("[aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "center", behavior: "instant" as ScrollBehavior });
+  }, [here]);
+  return (
+    <nav className="border-b border-line bg-paper lg:hidden" aria-label="Quick links" data-s="menu.phone">
+      <ul ref={ref} className="no-scrollbar flex snap-x scroll-px-[var(--gutter)] gap-2 overflow-x-auto px-[var(--gutter)] py-2">
+        {items.map((l) => {
+          const on = here === l.href;
+          return (
+            <li key={l.href} className="shrink-0 snap-start">
+              <Link
+                href={l.href}
+                aria-current={on ? "page" : undefined}
+                className={cn(
+                  "inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-[0.9375rem] font-bold whitespace-nowrap transition-colors",
+                  on ? "border-shyam bg-shyam text-white" : "border-line bg-paper-2 text-ink active:bg-sky",
+                )}
+              >
+                {l.dot && <span className={cn("size-1.5 rounded-full", l.dot)} aria-hidden />}
+                {l.label}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+const tabCls = (active: boolean) =>
+  cn("flex h-full w-full flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-colors", active ? "text-royal" : "text-ink-soft active:text-ink");
+
+function TabLink({ href, label, active, icon: Icon }: { href: string; label: string; active: boolean; icon: typeof Home }) {
+  return (
+    <li>
+      <Link href={href} aria-current={active ? "page" : undefined} className={tabCls(active)}>
+        <Icon className="size-[22px]" aria-hidden strokeWidth={active ? 2.4 : 2} />
+        {label}
+      </Link>
+    </li>
+  );
+}
+
 /** Phone menu tiles cycle through the brand colours; each set gets its Sanskrit word as a watermark. */
 const TILE = ["bg-royal text-white", "bg-peacock text-white", "bg-gulal text-white", "bg-mor text-white", "bg-gold text-shyam"];
 const CHIP = ["border-royal/25", "border-peacock/30", "border-gulal/30", "border-gold/50", "border-mor/30"];
 const SET_WORD: Record<string, string> = { "bhakti-boxes": "भक्ति", items: "माला", "japa-sets": "जप", "shringar-kits": "श्रृंगार" };
-const HELP_ICON: Record<string, typeof Truck> = { "/track": Truck, "/account": Package, "/login": Package, "/contact": MessageCircle, "/shipping": RotateCcw, "/about": Info };
 
 /** Desktop menu item with a panel: opens on hover or click, closes on leave, Escape, outside click or navigation. */
 function Dropdown({ label, active, pathname, wide, alignRight, children }: { label: string; active: boolean; pathname: string; wide?: boolean; alignRight?: boolean; children: React.ReactNode }) {

@@ -63,7 +63,7 @@ export function Assistant({ signedIn, help }: { signedIn: boolean; help: Help })
 
   return (
     <>
-      <div className="pointer-events-none fixed right-4 z-[350] flex items-end gap-3 sm:right-6" style={{ bottom: "calc(1rem + env(safe-area-inset-bottom))" }}>
+      <div className="pointer-events-none fixed right-4 z-[350] flex items-end gap-3 sm:right-6" style={{ bottom: "calc(1rem + max(var(--vv-bottom-bar, 0px), env(safe-area-inset-bottom, 0px)))" }}>
         {nudge && !open && (
           <div className="vv-helper-in pointer-events-auto relative mb-1.5 flex max-w-[15rem] items-start gap-1 rounded-xl bg-paper py-2 pr-1 pl-3 text-[13px] leading-snug text-ink shadow-float ring-1 ring-line">
             <button type="button" onClick={toggle} className="py-0.5 text-left">

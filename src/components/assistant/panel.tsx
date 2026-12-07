@@ -305,7 +305,7 @@ export default function Panel({ open, onClose, signedIn, help }: { open: boolean
         aria-label={c.name}
         className={cn(
           "vv-helper-panel fixed inset-x-0 bottom-0 z-[360] flex h-[min(86svh,680px)] flex-col overflow-hidden rounded-t-2xl bg-paper text-ink shadow-float ring-1 ring-line",
-          "sm:inset-x-auto sm:right-6 sm:bottom-[calc(5.5rem+env(safe-area-inset-bottom))] sm:h-[min(620px,calc(100svh-7.5rem))] sm:w-[380px] sm:rounded-2xl",
+          "sm:inset-x-auto sm:right-6 sm:bottom-[calc(5.5rem+max(var(--vv-bottom-bar,0px),env(safe-area-inset-bottom,0px)))] sm:h-[min(620px,calc(100svh-7.5rem-var(--vv-bottom-bar,0px)))] sm:w-[380px] sm:rounded-2xl",
         )}
       >
         <header className="flex shrink-0 items-center gap-3 border-b border-line py-3 pr-2 pl-4">
