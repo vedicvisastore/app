@@ -101,6 +101,18 @@ export async function availability(db: DB, list: Pick<Product, "id" | "kind" | "
   return out;
 }
 
+/** Packing items that are a service, not part of the box the shopper keeps (left out of "worth"). */
+const NOT_IN_BOX = /deliver|shipping|courier|postage/i;
+
+/**
+ * What a box is worth bought piece by piece: every item inside at its own price, plus the box itself (owner,
+ * 2026-12-07: the printed box is a reusable DIY/puzzle piece, so its packing parts count at the prices set on them
+ * in admin). Delivery lines are never counted. Hidden items count too: they are in the box.
+ */
+export function boxWorth(comps: { price: number; qty: number; visibility: string; name: string }[]) {
+  return comps.filter((c) => !(c.visibility === "internal" && NOT_IN_BOX.test(c.name))).reduce((s, c) => s + c.price * c.qty, 0);
+}
+
 export type CardProduct = {
   id: number;
   name: string;
@@ -152,7 +164,7 @@ async function scores(db: DB) {
  */
 export async function listStoreProducts(db: DB): Promise<CardProduct[]> {
   const r = await sharedCached(
-    "store-products:v3", // v3: cards carry saleEndsAt
+    "store-products:v4", // v4: worth includes the gift box itself
     {
       memoryMs: 20_000,
       ttl: (r) => secondsUntilNext([r.nextChange, ...r.list.filter((p) => p.upcoming).map((p) => p.launchAt)]),
@@ -183,7 +195,7 @@ async function loadStoreProducts(db: DB): Promise<CardProduct[]> {
   const ids = rows.map((r) => r.p.id);
   const comps = ids.length
     ? await db
-        .select({ bundleId: bundleItems.bundleId, qty: bundleItems.qty, price: products.price, visibility: products.visibility })
+        .select({ bundleId: bundleItems.bundleId, qty: bundleItems.qty, price: products.price, visibility: products.visibility, name: products.name })
         .from(bundleItems)
         .innerJoin(products, eq(products.id, bundleItems.productId))
         .where(inArray(bundleItems.bundleId, ids))
@@ -192,7 +204,8 @@ async function loadStoreProducts(db: DB): Promise<CardProduct[]> {
   const sales = discs.filter((d) => d.kind === "sale");
 
   const cards = rows.map(({ p, catName, catSlug }) => {
-    const mine = comps.filter((c) => c.bundleId === p.id && c.visibility === "public");
+    const all = comps.filter((c) => c.bundleId === p.id);
+    const mine = all.filter((c) => c.visibility === "public");
     const ep = effectivePrice(p, sales);
     return {
       id: p.id,
@@ -209,7 +222,7 @@ async function loadStoreProducts(db: DB): Promise<CardProduct[]> {
       categoryName: catName,
       categorySlug: catSlug,
       itemCount: mine.reduce((s, c) => s + c.qty, 0),
-      worth: mine.reduce((s, c) => s + c.price * c.qty, 0),
+      worth: boxWorth(all),
       available: avail.get(p.id) ?? null,
       trending: false,
       pinned: p.pinRank != null,
@@ -272,7 +285,7 @@ export function filterProducts(all: CardProduct[], f: ShopQuery) {
 /** Product page data: cached like the catalogue (per product), so a popular page doesn't mean repeated queries. */
 export async function productDetail(db: DB, slug: string, countView = true) {
   const p = await sharedCached(
-    `product:v5:${slug}`, // v5: saleEndsAt
+    `product:v6:${slug}`, // v6: worth includes the gift box itself
     {
       memoryMs: 20_000,
       ttl: (d) => (d ? secondsUntilNext([d.nextChange, d.upcoming ? d.launchAt : null]) : 900),
@@ -351,7 +364,7 @@ async function loadProductDetail(db: DB, slug: string) {
     saleEndsAt: ep.saleEndsAt,
     available: avail,
     components: visible.map(({ visibility: _v, ...c }) => c),
-    worth: visible.reduce((s, c) => s + c.price * c.qty, 0),
+    worth: boxWorth(components),
     partOf,
     upcoming: isUpcoming(p),
     boxOnly: p.kind === "single" && p.boxOnly,

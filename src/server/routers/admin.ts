@@ -289,8 +289,40 @@ export const adminRouter = router({
     if (usedIn.length)
       throw new TRPCError({ code: "CONFLICT", message: `It's inside ${usedIn.map((u) => u.name).join(", ")}. Remove it from those bundles first, or hide it instead.` });
     const [p] = await ctx.db.delete(products).where(eq(products.id, input.id)).returning();
-    if (p) await Promise.allSettled(p.images.map(deleteMedia));
+    // Copies (Duplicate) and past orders can share the same photo files: only delete files nothing else uses.
+    if (p?.images.length) {
+      const [others, pages, ordered] = await Promise.all([
+        ctx.db.select({ images: products.images }).from(products).where(sql`${products.images} ?| array[${sql.join(p.images.map((u) => sql`${u}`), sql`, `)}]`),
+        ctx.db.select({ image: festivals.image }).from(festivals).where(inArray(festivals.image, p.images)),
+        ctx.db.select({ image: orderItems.image }).from(orderItems).where(inArray(orderItems.image, p.images)),
+      ]);
+      const used = new Set([...others.flatMap((o) => o.images), ...pages.map((x) => x.image), ...ordered.map((x) => x.image)]);
+      await Promise.allSettled(p.images.filter((u) => !used.has(u)).map(deleteMedia));
+    }
     return { ok: true };
+  }),
+  /**
+   * A copy of a product or box to start from: same photos (shared files), text, FAQs, videos, prices, category and
+   * box contents. The copy is hidden, has its own URL and SKU, starts at 0 stock (if the original tracks stock; 0 with
+ * an empty ledger, so the ledger stays complete) and
+   * is not pinned or featured. Sales, views and the stock ledger are not copied.
+   */
+  duplicateProduct: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ ctx, input }) => {
+    const [p] = await ctx.db.select().from(products).where(eq(products.id, input.id)).limit(1);
+    if (!p) throw new TRPCError({ code: "NOT_FOUND", message: "Product not found" });
+    const taken = await ctx.db.select({ sku: products.sku }).from(products).where(ilike(products.sku, `${skuBase(p.name)}%`));
+    const sku = uniqueSku(p.name, new Set(taken.map((t) => t.sku.toUpperCase())));
+    const slug = await uniqueSlug(ctx.db, p.slug.replace(/-\d+$/, "") || slugify(p.name));
+    const comps = p.kind === "bundle" ? await ctx.db.select().from(bundleItems).where(eq(bundleItems.bundleId, p.id)) : [];
+    const { id: _id, createdAt: _c, updatedAt: _u, viewCount: _v, stock, ...rest } = p;
+    return ctx.db.transaction(async (tx) => {
+      const [copy] = await tx
+        .insert(products)
+        .values({ ...rest, name: `${p.name} (Copy)`, adminName: p.adminName ? `${p.adminName} (Copy)` : null, sku, slug, visibility: "hidden", stock: stock == null ? null : 0, pinRank: null, boost: 0, featured: false })
+        .returning({ id: products.id });
+      if (comps.length) await tx.insert(bundleItems).values(comps.map((c) => ({ bundleId: copy.id, productId: c.productId, qty: c.qty })));
+      return { id: copy.id };
+    });
   }),
 
   // ── Analytics: where orders come from ──────────────────

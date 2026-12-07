@@ -1,6 +1,6 @@
 "use client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronLeft, ChevronRight, GripVertical, ImagePlus, Search, Star, Trash2, X } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Copy, GripVertical, ImagePlus, Search, Star, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, use, useEffect, useMemo, useRef, useState } from "react";
@@ -14,6 +14,7 @@ import { parseVideo } from "@/lib/video-embed";
 import { FAQ_A_MAX, FAQ_LIMIT, FAQ_Q_MAX, type Faq } from "@/lib/rich-text";
 import { adminLabel, cn, inr, slugify } from "@/lib/utils";
 import { fromShelf, type Shelf, shelfOf, shelfOptions } from "@/lib/shelf";
+import { useDuplicateProduct } from "../../_duplicate";
 import { Card, ConfirmButton, Field, MoneyInput, PageHeader, Toggle, useToast } from "../../_ui";
 
 type FormState = {
@@ -249,6 +250,7 @@ function Editor({ id }: { id: string }) {
       onError: (e) => toast(e.message, "error"),
     }),
   );
+  const dup = useDuplicateProduct();
   const del = useMutation(trpc.admin.deleteProduct.mutationOptions({ onSuccess: () => { invalidate(); toast("Deleted"); router.replace(f.kind === "bundle" ? "/admin/bundles" : "/admin/products"); }, onError: (e) => toast(e.message, "error") }));
 
   if (!loaded) return <PageLoader />;
@@ -275,6 +277,11 @@ function Editor({ id }: { id: string }) {
         actions={
           <>
             {!isNew && f.visibility === "public" && <Link href={`/p/${f.slug}`} target="_blank" className="inline-flex h-9 items-center rounded-full px-4 text-sm font-bold text-ink-soft hover:text-royal">View in store</Link>}
+            {!isNew && (
+              <Button type="button" size="sm" variant="outline" disabled={dup.isPending} onClick={() => dup.mutate({ id: Number(id) })} title="Make a hidden copy with the same photos, text, prices and contents (last saved version)">
+                {dup.isPending ? <Spinner /> : <Copy className="size-4" />} Duplicate
+              </Button>
+            )}
             <Button size="sm" disabled={save.isPending}>{save.isPending && <Spinner />} {isNew ? "Create" : "Save changes"}</Button>
           </>
         }

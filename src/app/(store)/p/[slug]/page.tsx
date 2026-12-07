@@ -8,6 +8,7 @@ import { Badge, Container, Media, Price, ProductArt } from "@/components/ui";
 import { inr, launchLabel } from "@/lib/utils";
 import { plainText, snippet } from "@/lib/rich-text";
 import { FaqList, RichText } from "@/components/product/rich-text";
+import { ReadMore } from "@/components/product/read-more";
 import { VideoEmbeds } from "@/components/product/video-embeds";
 import { socialUrl } from "@/lib/settings-defaults";
 import { api } from "@/server/caller";
@@ -49,6 +50,8 @@ export default async function ProductPage({ params }: { params: Params }) {
   const related = all
     .filter((x) => x.id !== p.id && (p.kind === "bundle" ? x.bundleGroup === p.bundleGroup : x.categorySlug === p.categorySlug))
     .concat(all.filter((x) => x.id !== p.id && x.kind === "bundle" && p.kind === "single" && p.partOf.some((b) => b.slug === x.slug)))
+    // Top up with other things in the store so the band never looks empty next to the questions.
+    .concat(all.filter((x) => x.id !== p.id && !x.boxOnly && !x.upcoming))
     .filter((x, i, arr) => arr.findIndex((y) => y.id === x.id) === i)
     .slice(0, 4);
   const saving = p.worth - p.price;
@@ -84,7 +87,7 @@ export default async function ProductPage({ params }: { params: Params }) {
               <div className="mt-5">
                 <Price price={p.price} mrp={p.mrp} size="lg" />
                 {!p.upcoming && <SaleCountdown at={p.saleEndsAt} />}
-                {saving > 0 && <p className="mt-1 text-sm font-normal text-mor">Worth {inr(p.worth)} if bought separately. You save {inr(saving)}.</p>}
+                {saving > 0 && <p className="mt-1 text-sm font-normal text-mor">Worth {inr(p.worth)} if bought separately, box included. You save {inr(saving)}.</p>}
               </div>
               <BuyBox productId={p.id} available={p.available} name={p.name} upcoming={p.upcoming ? launchLabel(p.launchAt) : null} instagram={socialUrl("instagram", settings.instagram)} />
             </>
@@ -107,7 +110,11 @@ export default async function ProductPage({ params }: { params: Params }) {
           {p.description && (
             <div className="mt-8">
               <h2 className="font-sans text-lg font-bold">{p.kind === "bundle" ? c.aboutBox : c.aboutProduct}</h2>
-              <RichText text={p.description} className="mt-3" />
+              <div className="mt-3">
+                <ReadMore more={c.readMore} less={c.readLess}>
+                  <RichText text={p.description} />
+                </ReadMore>
+              </div>
             </div>
           )}
 
@@ -163,30 +170,43 @@ export default async function ProductPage({ params }: { params: Params }) {
         </section>
       )}
 
-      {p.faqs.length > 0 && (
-        <section className="pt-[var(--section-gap)]" aria-labelledby="faqs">
-          <Container className="max-w-3xl">
-            <h2 id="faqs">{c.faqTitle}</h2>
-            <div className="mt-6">
-              <FaqList faqs={p.faqs} />
-            </div>
-          </Container>
-        </section>
-      )}
-
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(p) }} />
 
-      {related.length > 0 && (
-        <section className="mt-[var(--section-gap)] -mb-[var(--section-gap-s)] bg-paper-2 pt-[var(--section-gap-s)] pb-[calc(var(--section-gap-s)*0.75)]" aria-labelledby="related" data-s="product.related">
-          <Container>
-            <h2 id="related">
-              {c.relatedTitle}
-            </h2>
-            <div className="mt-8 grid grid-cols-2 gap-x-4 gap-y-10 md:grid-cols-4 lg:gap-x-6">
-              {related.map((r) => (
-                <ProductCard key={r.id} p={r} />
-              ))}
-            </div>
+      {(p.faqs.length > 0 || related.length > 0) && (
+        <section
+          className="mt-[var(--section-gap)] -mb-[var(--section-gap-s)] bg-paper-2 pt-[var(--section-gap-s)] pb-[calc(var(--section-gap-s)*0.75)]"
+          aria-label={[p.faqs.length ? c.faqTitle : "", related.length ? c.relatedTitle : ""].filter(Boolean).join(", ")}
+          data-s="product.related"
+        >
+          <Container
+            className={
+              p.faqs.length && related.length ? "grid gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-14" : p.faqs.length ? "max-w-3xl" : ""
+            }
+          >
+            {p.faqs.length > 0 && (
+              <div className={related.length ? "lg:sticky lg:top-28 lg:self-start" : ""}>
+                <h2 id="faqs">{c.faqTitle}</h2>
+                <div className="mt-6">
+                  <FaqList faqs={p.faqs} />
+                </div>
+                <p className="mt-4 text-sm text-ink-soft">
+                  {c.faqAsk}{" "}
+                  <Link href="/contact" className="font-bold text-royal hover:underline">
+                    {c.faqAskLink}
+                  </Link>
+                </p>
+              </div>
+            )}
+            {related.length > 0 && (
+              <div>
+                <h2 id="related">{c.relatedTitle}</h2>
+                <div className={`mt-6 grid grid-cols-2 gap-x-4 gap-y-10 lg:gap-x-6 ${p.faqs.length ? "md:grid-cols-4 lg:grid-cols-2" : "md:grid-cols-4"}`}>
+                  {related.map((r) => (
+                    <ProductCard key={r.id} p={r} />
+                  ))}
+                </div>
+              </div>
+            )}
           </Container>
         </section>
       )}

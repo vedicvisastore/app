@@ -7,6 +7,7 @@ import { Button, ButtonLink, Media, ProductArt, Spinner , PageLoader } from "@/c
 import { useTRPC } from "@/lib/trpc/client";
 import { adminLabel, cn, inr } from "@/lib/utils";
 import { anyOf, FilterBar, type FilterDef, paise, useUrlSearch, useUrlState } from "../_filters";
+import { useDuplicateProduct } from "../_duplicate";
 import { Card, NumberCell, PageHeader, Tabs, Toggle, useToast } from "../_ui";
 
 const SHOWN = anyOf("Any", [
@@ -48,6 +49,7 @@ function Bundles() {
   const [pdfBusy, setPdfBusy] = useState(false);
   const bundles = useQuery(trpc.admin.products.queryOptions({ kind: "bundle" }));
   const singles = useQuery({ ...trpc.admin.products.queryOptions({ kind: "single" }), enabled: view === "matrix" });
+  const dup = useDuplicateProduct();
   const quick = useMutation(
     trpc.admin.quickUpdate.mutationOptions({
       onSuccess: (_d, v) => {
@@ -269,8 +271,11 @@ function Bundles() {
                           Pin to top of shop (1 = first)
                           <NumberCell value={b.pinRank} width="w-14" placeholder="—" onSave={(v) => quick.mutate({ id: b.id, pinRank: v && v > 0 ? v : null })} />
                         </span>
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
                           <ButtonLink href={`/admin/analytics/products/${b.id}`} size="sm" variant="outline">See sales</ButtonLink>
+                          <Button type="button" size="sm" variant="outline" disabled={dup.isPending} onClick={() => dup.mutate({ id: b.id })}>
+                            {dup.isPending && dup.variables?.id === b.id && <Spinner />} Duplicate
+                          </Button>
                           <ButtonLink href={`/admin/products/${b.id}`} size="sm">Edit box</ButtonLink>
                         </div>
                       </div>

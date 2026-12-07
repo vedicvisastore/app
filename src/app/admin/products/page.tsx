@@ -1,6 +1,7 @@
 "use client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpToLine, Plus } from "lucide-react";
+import { useDuplicateProduct } from "../_duplicate";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ButtonLink, Media, ProductArt, Spinner , PageLoader } from "@/components/ui";
@@ -56,6 +57,7 @@ function Products() {
   const invalidate = () => qc.invalidateQueries({ queryKey: trpc.admin.products.queryKey() });
   const quick = useMutation(trpc.admin.quickUpdate.mutationOptions({ onSuccess: () => { invalidate(); toast("Saved"); }, onError: (e) => toast(e.message, "error") }));
   const del = useMutation(trpc.admin.deleteProduct.mutationOptions({ onSuccess: () => { invalidate(); toast("Product deleted"); }, onError: (e) => toast(e.message, "error") }));
+  const dup = useDuplicateProduct();
 
   const all = data ?? [];
   const f = (k: string) => url.get(k);
@@ -197,6 +199,9 @@ function Products() {
                     </td>
                     <td className={`${td} text-right whitespace-nowrap`}>
                       <Link href={`/admin/products/${p.id}`} className="mr-3 font-bold text-royal">Edit</Link>
+                      <button type="button" disabled={dup.isPending} onClick={() => dup.mutate({ id: p.id })} className="mr-3 font-bold text-ink-soft hover:text-royal disabled:opacity-50">
+                        {dup.isPending && dup.variables?.id === p.id ? "Copying…" : "Duplicate"}
+                      </button>
                       <ConfirmButton onConfirm={() => del.mutate({ id: p.id })} confirmLabel="Delete" className="font-bold text-ink-mute hover:text-gulal">Delete</ConfirmButton>
                     </td>
                   </tr>
