@@ -456,3 +456,40 @@ export const supportMessages = pgTable(
   },
   (t) => [index("support_messages_ticket_idx").on(t.ticketId), index("support_messages_copy_idx").on(t.copiedAt)],
 );
+
+/**
+ * Product reviews (see src/lib/reviews.ts). source "shopper" = written on the store by userId;
+ * other sources = real feedback the owner received elsewhere, typed in by admin; "demo" is never shown in the store.
+ * One review per product per account (NULL userIds are distinct in Postgres, so admin-added rows don't clash).
+ */
+export const productReviews = pgTable(
+  "product_reviews",
+  {
+    id: serial("id").primaryKey(),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+    /** Shown name: first name + initial ("Manthan S."). */
+    name: text("name").notNull(),
+    rating: integer("rating").notNull(),
+    title: text("title"),
+    body: text("body").notNull(),
+    source: text("source").$type<"shopper" | "whatsapp" | "instagram" | "in_person" | "phone" | "other" | "demo">().notNull().default("shopper"),
+    /** Shopper reviews only: the account had a paid, not cancelled/refunded order with this product. */
+    verified: boolean("verified").notNull().default(false),
+    status: text("status").$type<"pending" | "approved" | "hidden">().notNull().default("pending"),
+    hideReason: text("hide_reason"),
+    pinned: boolean("pinned").notNull().default(false),
+    /** When the review was written (shopper) or received (WhatsApp etc.). Shown as the review date. */
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("product_reviews_product_user_idx").on(t.productId, t.userId),
+    index("product_reviews_product_status_idx").on(t.productId, t.status),
+    index("product_reviews_status_idx").on(t.status, t.createdAt),
+  ],
+);
+export type ProductReview = typeof productReviews.$inferSelect;
