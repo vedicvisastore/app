@@ -1,21 +1,27 @@
 "use client";
+/**
+ * Product / box editor: numbered steps in one column (Basics, Photos, Contents for boxes, Price, Description,
+ * Questions, Where It Shows, Stock), a summary with a step checklist on wide screens, and one sticky save bar.
+ * Packing costs can be changed from a box's contents; they save (to the packing item itself) with the box.
+ */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronLeft, ChevronRight, Copy, GripVertical, ImagePlus, Search, Star, Trash2, X } from "lucide-react";
+import { ArrowLeft, Check, Copy, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, use, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Media, ProductArt, Spinner , PageLoader } from "@/components/ui";
+import { Suspense, use, useEffect, useMemo, useState } from "react";
+import { Button, Media, PageLoader, ProductArt, Spinner } from "@/components/ui";
 import { Select } from "@/components/select";
 import type { ProductKind, Visibility } from "@/db/schema";
-import { useTRPC } from "@/lib/trpc/client";
-import { useUploadFile } from "../../_upload";
+import { boxWorth } from "@/lib/box-worth";
+import type { Faq } from "@/lib/rich-text";
+import { fromShelf, SHELF_LABEL, type Shelf, shelfOf, shelfOptions } from "@/lib/shelf";
 import { skuBase } from "@/lib/sku";
+import { useTRPC } from "@/lib/trpc/client";
+import { cn, inr, slugify, storeHref } from "@/lib/utils";
 import { parseVideo } from "@/lib/video-embed";
-import { FAQ_A_MAX, FAQ_LIMIT, FAQ_Q_MAX, type Faq } from "@/lib/rich-text";
-import { adminLabel, cn, inr, slugify } from "@/lib/utils";
-import { fromShelf, type Shelf, shelfOf, shelfOptions } from "@/lib/shelf";
 import { useDuplicateProduct } from "../../_duplicate";
-import { Card, ConfirmButton, Field, MoneyInput, PageHeader, Toggle, useToast } from "../../_ui";
+import { ConfirmButton, Field, MoneyInput, Toggle, useToast } from "../../_ui";
+import { ContentsEditor, DescriptionEditor, FaqEditor, type Item, MediaUploader, More, type PackEdits, Section, Segmented, VideoLinks } from "./_parts";
 
 type FormState = {
   name: string;
@@ -35,8 +41,7 @@ type FormState = {
   trackStock: boolean;
   visibility: Visibility;
   images: string[];
-  /** Video links, one per line. */
-  videos: string;
+  videos: string[];
   pinRank: number | null;
   boost: number;
   featured: boolean;
@@ -48,160 +53,13 @@ type FormState = {
 
 const blank = (kind: ProductKind): FormState => ({
   name: "", adminName: "", sku: "", slug: "", kind, bundleGroup: kind === "bundle" ? "Bhakti Boxes" : "", categoryId: null, tagline: "", description: "", faqs: [],
-  price: 0, mrp: null, cost: 0, stock: kind === "single" ? 0 : null, trackStock: kind === "single", visibility: "hidden", images: [], videos: "", pinRank: null, boost: 0, featured: false, comingSoon: false, boxOnly: false, launchAt: "", components: [],
+  price: 0, mrp: null, cost: 0, stock: kind === "single" ? 0 : null, trackStock: kind === "single", visibility: "hidden", images: [], videos: [], pinRank: null, boost: 0, featured: false, comingSoon: false, boxOnly: false, launchAt: "", components: [],
 });
 
-function MediaUploader({ images, onChange }: { images: string[]; onChange: (imgs: string[]) => void }) {
-  const toast = useToast();
-  const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(0);
-  const [drag, setDrag] = useState<number | null>(null);
-  const [over, setOver] = useState<number | null>(null);
-  const uploadFile = useUploadFile();
-
-  async function upload(files: FileList | null) {
-    if (!files?.length) return;
-    const added: string[] = [];
-    setBusy(files.length);
-    for (const file of Array.from(files)) {
-      try {
-        added.push(await uploadFile(file));
-      } catch (e) {
-        toast(`${file.name}: ${(e as Error).message}`, "error");
-      }
-      setBusy((b) => b - 1);
-    }
-    if (added.length) onChange([...images, ...added]);
-  }
-
-  return (
-    <div>
-      <div className="grid grid-cols-2 gap-3 min-[480px]:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
-        {images.map((src, i) => (
-          <div
-            key={src}
-            draggable
-            onDragStart={(e) => {
-              setDrag(i);
-              e.dataTransfer.effectAllowed = "move";
-            }}
-            onDragEnter={() => drag != null && setOver(i)}
-            onDragOver={(e) => e.preventDefault()}
-            onDragEnd={() => {
-              setDrag(null);
-              setOver(null);
-            }}
-            onDrop={() => {
-              if (drag != null && drag !== i) onChange(moveTo(images, drag, i));
-              setDrag(null);
-              setOver(null);
-            }}
-            className={cn(
-              "group relative flex cursor-grab flex-col overflow-hidden rounded-xl border bg-paper transition active:cursor-grabbing",
-              i === 0 ? "border-gold ring-2 ring-gold/60" : "border-line",
-              drag === i && "opacity-40",
-              over === i && drag !== i && "ring-2 ring-royal",
-            )}
-          >
-            <div className="relative aspect-square bg-sky">
-              <Media src={src} alt="" className="pointer-events-none h-full w-full object-cover" />
-              <span className={cn("absolute top-1.5 left-1.5 rounded-full px-2 py-0.5 text-[11px] font-bold", i === 0 ? "bg-gold text-shyam" : "bg-ink/75 text-white")}>{i === 0 ? "Cover" : i + 1}</span>
-              <GripVertical className="absolute top-1.5 right-1.5 size-5 rounded bg-ink/50 p-0.5 text-white" aria-hidden />
-            </div>
-            {/* Buttons as well as dragging: dragging doesn't work on phones */}
-            <div className="flex items-center justify-between gap-0.5 border-t border-line px-1 py-1">
-              <PhotoBtn label="Move left" disabled={i === 0} onClick={() => onChange(moveTo(images, i, i - 1))}>
-                <ChevronLeft className="size-4" />
-              </PhotoBtn>
-              {i > 0 ? (
-                <PhotoBtn label="Make cover" onClick={() => onChange(moveTo(images, i, 0))}>
-                  <Star className="size-4" />
-                </PhotoBtn>
-              ) : (
-                <span className="size-8" />
-              )}
-              <PhotoBtn label="Move right" disabled={i === images.length - 1} onClick={() => onChange(moveTo(images, i, i + 1))}>
-                <ChevronRight className="size-4" />
-              </PhotoBtn>
-              <PhotoBtn label="Remove" danger onClick={() => onChange(images.filter((x) => x !== src))}>
-                <X className="size-4" />
-              </PhotoBtn>
-            </div>
-          </div>
-        ))}
-        <button
-          type="button"
-          onClick={() => input.current?.click()}
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            e.preventDefault();
-            upload(e.dataTransfer.files);
-          }}
-          className="grid min-h-32 place-items-center rounded-xl border-2 border-dashed border-line-strong text-ink-soft transition-colors hover:border-royal hover:text-royal"
-        >
-          {busy > 0 ? <Spinner /> : <span className="flex flex-col items-center gap-1 text-xs font-bold"><ImagePlus className="size-5" /> Add photos or video</span>}
-        </button>
-      </div>
-      <input ref={input} type="file" accept="image/*,video/mp4,video/webm,video/quicktime" multiple hidden onChange={(e) => { upload(e.target.files); e.target.value = ""; }} />
-      <p className="mt-2 text-xs text-ink-mute">Drag a photo to a new spot, or use the arrows. ★ makes a photo the cover (the first one, shown on product cards). Add as many as you like (up to 24): photos up to 10 MB, videos up to 100 MB.</p>
-    </div>
-  );
-}
-
-function ComponentPicker({ value, onChange, selfId }: { value: FormState["components"]; onChange: (c: FormState["components"]) => void; selfId?: number }) {
-  const trpc = useTRPC();
-  const { data } = useQuery(trpc.admin.products.queryOptions({ kind: "single" }));
-  const [q, setQ] = useState("");
-  const byId = useMemo(() => new Map((data ?? []).map((p) => [p.id, p])), [data]);
-  const matches = (data ?? []).filter((p) => p.id !== selfId && !value.some((v) => v.productId === p.id) && (!q || `${p.name} ${p.adminName ?? ""} ${p.sku}`.toLowerCase().includes(q.toLowerCase()))).slice(0, 8);
-
-  return (
-    <div>
-      <ul className="divide-y divide-line rounded-xl border border-line">
-        {value.length === 0 && <li className="p-4 text-sm text-ink-mute">No items yet. Search below to add products and packing materials.</li>}
-        {value.map((c) => {
-          const p = byId.get(c.productId);
-          return (
-            <li key={c.productId} className="flex items-center gap-3 px-3 py-2 text-sm">
-              <span className="flex-1">
-                {p ? adminLabel(p) : `#${c.productId}`}
-                {p?.visibility === "internal" && <span className="ml-2 rounded-full bg-line/70 px-2 py-0.5 text-[11px] text-ink-soft">packing</span>}
-              </span>
-              <span className="w-16 text-right text-xs text-ink-mute tabular-nums">{p ? inr(p.cost) : ""}</span>
-              <input
-                type="number"
-                min={1}
-                max={50}
-                value={c.qty}
-                onChange={(e) => onChange(value.map((v) => (v.productId === c.productId ? { ...v, qty: Math.max(1, Math.min(50, Number(e.target.value) || 1)) } : v)))}
-                className="h-8 w-14 rounded-lg border border-line px-2 text-center tabular-nums"
-                aria-label={`Quantity of ${p?.name}`}
-              />
-              <button type="button" onClick={() => onChange(value.filter((v) => v.productId !== c.productId))} className="text-ink-mute hover:text-gulal" aria-label="Remove">
-                <Trash2 className="size-4" />
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      <div className="relative mt-3">
-        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-mute" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products to add to this box" className="field pl-9" />
-      </div>
-      {(q || value.length === 0) && matches.length > 0 && (
-        <ul className="mt-2 flex flex-wrap gap-2">
-          {matches.map((p) => (
-            <li key={p.id}>
-              <button type="button" onClick={() => { onChange([...value, { productId: p.id, qty: 1 }]); setQ(""); }} className={cn("rounded-full border px-3 py-1 text-sm hover:border-royal hover:text-royal", p.visibility === "internal" ? "border-dashed border-line-strong text-ink-soft" : "border-line")}>
-                + {adminLabel(p)}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
+const localInput = (d: Date | string) => {
+  const t = new Date(d);
+  return new Date(t.getTime() - t.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
 
 function Editor({ id }: { id: string }) {
   const isNew = id === "new";
@@ -211,6 +69,8 @@ function Editor({ id }: { id: string }) {
   const toast = useToast();
   const params = useSearchParams();
   const [f, setF] = useState<FormState>(() => blank(params.get("kind") === "bundle" ? "bundle" : "single"));
+  const [snap, setSnap] = useState(() => JSON.stringify(f));
+  const [packEdits, setPackEdits] = useState<PackEdits>({});
   const [loaded, setLoaded] = useState(isNew);
   const [slugTouched, setSlugTouched] = useState(!isNew);
 
@@ -222,241 +82,389 @@ function Editor({ id }: { id: string }) {
   useEffect(() => {
     const p = product.data;
     if (!p || loaded) return;
-    setF({
+    const next: FormState = {
       name: p.name, adminName: p.adminName ?? "", sku: p.sku, slug: p.slug, kind: p.kind, bundleGroup: p.bundleGroup ?? "", categoryId: p.categoryId, tagline: p.tagline ?? "", description: p.description ?? "", faqs: p.faqs ?? [],
-      price: p.price, mrp: p.mrp, cost: p.cost, stock: p.stock, trackStock: p.stock != null, visibility: p.visibility, images: p.images, videos: (p.videos ?? []).join("\n"), pinRank: p.pinRank, boost: p.boost, featured: p.featured, comingSoon: p.comingSoon, boxOnly: p.boxOnly, launchAt: p.launchAt ? new Date(new Date(p.launchAt).getTime() - new Date(p.launchAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "", components: p.components,
-    });
+      price: p.price, mrp: p.mrp, cost: p.cost, stock: p.stock, trackStock: p.stock != null, visibility: p.visibility, images: p.images, videos: p.videos ?? [], pinRank: p.pinRank, boost: p.boost, featured: p.featured, comingSoon: p.comingSoon, boxOnly: p.boxOnly, launchAt: p.launchAt ? localInput(p.launchAt) : "", components: p.components,
+    };
+    setF(next);
+    setSnap(JSON.stringify(next));
     setLoaded(true);
   }, [product.data, loaded]);
 
+  const items: Item[] = useMemo(() => (singles.data ?? []).map((p) => ({ id: p.id, name: p.name, adminName: p.adminName, sku: p.sku, cost: p.cost, price: p.price, visibility: p.visibility, images: p.images })), [singles.data]);
+  const byId = useMemo(() => new Map(items.map((p) => [p.id, p])), [items]);
+
+  // Packing edits that actually differ from what is saved.
+  const changedPacking = Object.entries(packEdits)
+    .map(([k, v]) => ({ id: Number(k), ...v, was: byId.get(Number(k)) }))
+    .filter((e) => e.was && (e.was.cost !== e.cost || e.was.price !== e.price));
+  const dirty = JSON.stringify(f) !== snap || changedPacking.length > 0;
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setF((s) => ({ ...s, [k]: v }));
-  const byId = new Map((singles.data ?? []).map((p) => [p.id, p]));
-  const compCost = f.components.reduce((s, c) => s + (byId.get(c.productId)?.cost ?? 0) * c.qty, 0);
-  const compValue = f.components.reduce((s, c) => { const p = byId.get(c.productId); return s + (p && p.visibility === "public" ? p.price * c.qty : 0); }, 0);
-  const cost = f.kind === "bundle" ? compCost : f.cost;
+  const isBox = f.kind === "bundle";
+  const contents = f.components.flatMap((c) => {
+    const p = byId.get(c.productId);
+    if (!p) return [];
+    const e = packEdits[p.id];
+    return [{ ...p, cost: e?.cost ?? p.cost, price: e?.price ?? p.price, qty: c.qty }];
+  });
+  const cost = isBox ? contents.reduce((s, c) => s + c.cost * c.qty, 0) : f.cost;
+  const worth = isBox ? boxWorth(contents) : 0;
   const profit = f.price - cost;
   const margin = f.price ? Math.round((profit / f.price) * 100) : 0;
   const groups = [...new Set((bundles.data ?? []).map((b) => b.bundleGroup).filter(Boolean) as string[])];
+  const shelf = shelfOf({ visibility: f.visibility, boxOnly: !isBox && f.boxOnly });
 
   const invalidate = () => qc.invalidateQueries({ queryKey: trpc.admin.products.queryKey() });
-  const save = useMutation(
-    trpc.admin.saveProduct.mutationOptions({
-      onSuccess: (r) => {
+  const quick = useMutation(trpc.admin.quickUpdate.mutationOptions());
+  const save = useMutation(trpc.admin.saveProduct.mutationOptions());
+  const dup = useDuplicateProduct();
+  const del = useMutation(
+    trpc.admin.deleteProduct.mutationOptions({
+      onSuccess: () => {
         invalidate();
-        qc.invalidateQueries({ queryKey: trpc.admin.product.queryKey({ id: r.id }) });
-        toast(isNew ? "Product created" : "Changes saved");
-        if (isNew) router.replace(`/admin/products/${r.id}`);
+        toast("Deleted");
+        router.replace(isBox ? "/admin/bundles" : "/admin/products");
       },
       onError: (e) => toast(e.message, "error"),
     }),
   );
-  const dup = useDuplicateProduct();
-  const del = useMutation(trpc.admin.deleteProduct.mutationOptions({ onSuccess: () => { invalidate(); toast("Deleted"); router.replace(f.kind === "bundle" ? "/admin/bundles" : "/admin/products"); }, onError: (e) => toast(e.message, "error") }));
+  const busy = save.isPending || quick.isPending;
 
   if (!loaded) return <PageLoader />;
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    save.mutate({
-      id: isNew ? undefined : Number(id),
-      name: f.name, adminName: f.adminName.trim() || null, sku: f.sku.trim() || undefined, slug: f.slug || undefined, kind: f.kind,
-      bundleGroup: f.bundleGroup || null, categoryId: f.categoryId, tagline: f.tagline || null, description: f.description || null,
-      faqs: f.faqs.map((x) => ({ q: x.q.trim(), a: x.a.trim() })).filter((x) => x.q && x.a),
-      price: f.price, mrp: f.mrp, cost, stock: f.trackStock ? (f.stock ?? 0) : null, visibility: f.visibility, images: f.images, videos: f.videos.split(/\s+/).filter(Boolean),
-      pinRank: f.pinRank, boost: f.boost, featured: f.featured, comingSoon: f.comingSoon, boxOnly: f.kind === "single" && f.boxOnly, launchAt: f.launchAt ? new Date(f.launchAt) : null, components: f.kind === "bundle" ? f.components : [],
-    });
+    const sent = JSON.stringify(f);
+    try {
+      for (const c of changedPacking) await quick.mutateAsync({ id: c.id, cost: c.cost, price: c.price });
+      const r = await save.mutateAsync({
+        id: isNew ? undefined : Number(id),
+        name: f.name, adminName: f.adminName.trim() || null, sku: f.sku.trim() || undefined, slug: f.slug || undefined, kind: f.kind,
+        bundleGroup: f.bundleGroup || null, categoryId: f.categoryId, tagline: f.tagline || null, description: f.description || null,
+        faqs: f.faqs.map((x) => ({ q: x.q.trim(), a: x.a.trim() })).filter((x) => x.q && x.a),
+        price: f.price, mrp: f.mrp, cost, stock: f.trackStock ? (f.stock ?? 0) : null, visibility: f.visibility, images: f.images, videos: f.videos.map((v) => v.trim()).filter(Boolean),
+        pinRank: f.pinRank, boost: f.boost, featured: f.featured, comingSoon: f.comingSoon, boxOnly: !isBox && f.boxOnly, launchAt: f.launchAt ? new Date(f.launchAt) : null, components: isBox ? f.components : [],
+      });
+      invalidate();
+      qc.invalidateQueries({ queryKey: trpc.admin.product.queryKey({ id: r.id }) });
+      setSnap(sent);
+      setPackEdits({});
+      toast(isNew ? (isBox ? "Box created" : "Product created") : changedPacking.length ? `Saved, with ${changedPacking.length} packing cost${changedPacking.length > 1 ? "s" : ""} updated` : "Changes saved");
+      if (isNew) router.replace(`/admin/products/${r.id}`);
+    } catch (err) {
+      toast((err as Error).message, "error");
+    }
   };
 
+  const discard = () => {
+    setF(JSON.parse(snap));
+    setPackEdits({});
+  };
+
+  const badVideos = f.videos.filter((v) => v.trim() && !parseVideo(v)).length;
+  const steps = [
+    { id: "basics", label: "Name and Tagline", done: !!f.name.trim() && !!f.tagline.trim() },
+    { id: "photos", label: "Photos", done: f.images.length > 0 },
+    ...(isBox ? [{ id: "contents", label: "What's Inside", done: f.components.length > 0 }] : []),
+    { id: "price", label: "Price", done: f.price > 0 },
+    { id: "description", label: "Description", done: !!f.description.trim() },
+    { id: "questions", label: "Questions", done: f.faqs.some((x) => x.q.trim() && x.a.trim()) },
+    { id: "where", label: "Showing in the Store", done: f.visibility === "public" },
+  ];
+  let n = 0;
+  const num = () => ++n;
+
   return (
-    <form onSubmit={submit}>
-      <Link href={f.kind === "bundle" ? "/admin/bundles" : "/admin/products"} className="mb-3 inline-flex items-center gap-1 text-sm font-bold text-ink-soft hover:text-royal">
-        <ArrowLeft className="size-4" /> {f.kind === "bundle" ? "Boxes & bundles" : "Products"}
+    <form onSubmit={submit} className="mx-auto max-w-[1180px]">
+      <Link href={isBox ? "/admin/bundles" : "/admin/products"} className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-ink-soft hover:text-royal">
+        <ArrowLeft className="size-4" /> {isBox ? "Boxes & bundles" : "Products"}
       </Link>
-      <PageHeader
-        title={isNew ? (f.kind === "bundle" ? "New box" : "New product") : f.adminName || f.name || "Untitled"}
-        actions={
-          <>
-            {!isNew && f.visibility === "public" && <Link href={`/p/${f.slug}`} target="_blank" className="inline-flex h-9 items-center rounded-full px-4 text-sm font-bold text-ink-soft hover:text-royal">View in store</Link>}
-            {!isNew && (
-              <Button type="button" size="sm" variant="outline" disabled={dup.isPending} onClick={() => dup.mutate({ id: Number(id) })} title="Make a hidden copy with the same photos, text, prices and contents (last saved version)">
-                {dup.isPending ? <Spinner /> : <Copy className="size-4" />} Duplicate
-              </Button>
-            )}
-            <Button size="sm" disabled={save.isPending}>{save.isPending && <Spinner />} {isNew ? "Create" : "Save changes"}</Button>
-          </>
-        }
-      />
-
-      <div className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
-        <div className="space-y-6">
-          <Card className="space-y-4 p-5">
-            <div className="flex gap-2">
-              {(["single", "bundle"] as const).map((k) => (
-                <button key={k} type="button" onClick={() => set("kind", k)} className={cn("rounded-full border px-4 py-1.5 text-sm font-bold", f.kind === k ? "border-ink bg-ink text-white" : "border-line text-ink-soft")}>
-                  {k === "single" ? "Single product" : "Box / bundle"}
-                </button>
-              ))}
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Name customers see">
-                <input required value={f.name} onChange={(e) => { set("name", e.target.value); if (!slugTouched) set("slug", slugify(e.target.value)); }} className="field" />
-              </Field>
-              <Field label="Admin name (optional)" hint="Only you see this, in admin lists and pickers. Leave empty to use the customer name.">
-                <input value={f.adminName} onChange={(e) => set("adminName", e.target.value)} placeholder={f.name || "e.g. Hari box, blue pack 2026"} maxLength={120} className="field" />
-              </Field>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="URL" hint={`vedicvisa.com/p/${f.slug || "…"} · made from the name; the product's unique key (also in Excel)`}><input value={f.slug} onChange={(e) => { setSlugTouched(true); set("slug", slugify(e.target.value)); }} className="field" /></Field>
-              <Field label="SKU (optional)" hint="Short code. Leave empty and one is made from the name."><input value={f.sku} onChange={(e) => set("sku", e.target.value.toUpperCase())} placeholder={f.name.trim() ? skuBase(f.name) : "Made from the name"} className="field font-mono" /></Field>
-            </div>
-            <Field label="Tagline" hint="One line under the name. Search engines show it too, so say what it is and who it's for (70 to 140 characters)."><input value={f.tagline} onChange={(e) => set("tagline", e.target.value)} className="field" maxLength={140} /></Field>
-            <Field label="Description" hint="Short sections read best: a line starting with ## is a heading, a blank line starts a new paragraph, a line starting with - is a bullet point.">
-              <textarea value={f.description} onChange={(e) => set("description", e.target.value)} rows={10} className="field" placeholder={"## About the Mala\nHand-knotted Tulsi beads for daily japa.\n\n## How to Use\n- Chant one mantra per bead\n- Keep it in a japa bag"} />
-            </Field>
-          </Card>
-
-          <Card className="space-y-4 p-5">
-            <div>
-              <h2 className="font-sans text-lg font-bold">Questions and Answers</h2>
-              <p className="mt-1 text-sm text-ink-soft">Shown on the product page and to search engines. Answer what shoppers ask before buying, in one or two sentences.</p>
-            </div>
-            {f.faqs.map((x, i) => (
-              <div key={i} className="space-y-2 rounded-xl border border-line p-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-bold text-ink-soft">Question {i + 1}</span>
-                  <button type="button" onClick={() => set("faqs", f.faqs.filter((_, j) => j !== i))} className="inline-flex items-center gap-1 text-sm font-bold text-ink-soft hover:text-gulal" aria-label={`Remove question ${i + 1}`}>
-                    <Trash2 className="size-4" /> Remove
-                  </button>
-                </div>
-                <input value={x.q} onChange={(e) => set("faqs", f.faqs.map((y, j) => (j === i ? { ...y, q: e.target.value } : y)))} placeholder="e.g. How do I clean this mala?" maxLength={FAQ_Q_MAX} className="field" aria-label={`Question ${i + 1}`} />
-                <textarea value={x.a} onChange={(e) => set("faqs", f.faqs.map((y, j) => (j === i ? { ...y, a: e.target.value } : y)))} placeholder="The answer" maxLength={FAQ_A_MAX} rows={2} className="field" aria-label={`Answer ${i + 1}`} />
-              </div>
-            ))}
-            {f.faqs.length < FAQ_LIMIT && (
-              <Button type="button" size="sm" variant="outline" onClick={() => set("faqs", [...f.faqs, { q: "", a: "" }])}>
-                Add Question
-              </Button>
-            )}
-          </Card>
-
-          <Card className="p-5">
-            <h2 className="mb-3 font-sans text-lg font-bold">Photos and video</h2>
-            <MediaUploader images={f.images} onChange={(imgs) => set("images", imgs)} />
-            <div className="mt-5">
-              <Field label="Instagram or YouTube videos (optional)" hint="Paste reel or video links, one per line (up to 6). They play right on the product page, e.g. the unboxing reel.">
-                <textarea value={f.videos} onChange={(e) => set("videos", e.target.value)} rows={3} className="field font-mono text-sm" placeholder={"https://www.instagram.com/reel/…\nhttps://youtube.com/shorts/…"} />
-              </Field>
-              {(() => {
-                const bad = f.videos.split(/\s+/).filter(Boolean).filter((u) => !parseVideo(u));
-                return bad.length ? <p className="mt-1 text-sm font-bold text-gulal">Not an Instagram or YouTube video link: {bad.join(", ")}</p> : null;
-              })()}
-            </div>
-          </Card>
-
-          {f.kind === "bundle" && (
-            <Card className="p-5">
-              <h2 className="font-sans text-lg font-bold">What's in this box</h2>
-              <p className="mb-3 text-sm text-ink-soft">Add packing and delivery items too, so cost and stock stay accurate. Customers only see store items.</p>
-              <ComponentPicker value={f.components} onChange={(c) => set("components", c)} selfId={isNew ? undefined : Number(id)} />
-            </Card>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="truncate text-2xl leading-tight sm:text-[1.75rem]">{isNew ? (isBox ? "New Box" : "New Product") : f.adminName || f.name || "Untitled"}</h1>
+          {!isNew && (
+            <p className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-ink-soft">
+              <span className="rounded-md bg-paper px-2 py-0.5 text-xs font-medium ring-1 ring-line">{isBox ? "Box" : "Single product"}</span>
+              <VisibilityPill shelf={shelf} />
+            </p>
           )}
         </div>
+        {!isNew && (
+          <div className="flex flex-wrap gap-2">
+            {f.visibility === "public" && (
+              <a href={storeHref(`/p/${f.slug}`)} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-1.5 rounded-[10px] px-3 text-sm font-semibold text-ink-soft hover:bg-paper hover:text-ink">
+                <ExternalLink className="size-4" /> View in Store
+              </a>
+            )}
+            <Button type="button" size="sm" variant="outline" disabled={dup.isPending} onClick={() => dup.mutate({ id: Number(id) })} title="Make a hidden copy with the same photos, text, prices and contents (last saved version)">
+              {dup.isPending ? <Spinner /> : <Copy className="size-4" />} Duplicate
+            </Button>
+          </div>
+        )}
+      </div>
 
-        <div className="space-y-6">
-          <Card className="space-y-4 p-5">
-            <h2 className="font-sans text-lg font-bold">Pricing</h2>
-            <div className="grid grid-cols-2 gap-4">
-              <Field label="Selling price"><MoneyInput value={f.price} onChange={(v) => set("price", v ?? 0)} required /></Field>
-              <Field label="MRP (strike-through)" hint="Optional"><MoneyInput value={f.mrp} allowEmpty onChange={(v) => set("mrp", v)} /></Field>
-            </div>
-            {f.kind === "single" ? (
-              <Field label="Your cost"><MoneyInput value={f.cost} onChange={(v) => set("cost", v ?? 0)} /></Field>
-            ) : (
-              <div className="grid grid-cols-2 gap-3 rounded-xl bg-sky/60 p-3 text-sm">
-                <div><p className="text-xs text-ink-soft">Cost of contents</p><p className="font-bold tabular-nums">{inr(compCost)}</p></div>
-                <div><p className="text-xs text-ink-soft">Item value to customer</p><p className="font-bold tabular-nums">{inr(compValue)}</p></div>
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="min-w-0 space-y-5">
+          <Section n={num()} id="basics" title="Basics" desc="What shoppers see first.">
+            {isNew && (
+              <div className="mb-5">
+                <Segmented
+                  value={f.kind}
+                  onChange={(k) => setF((s) => ({ ...s, kind: k, bundleGroup: k === "bundle" ? s.bundleGroup || "Bhakti Boxes" : "", trackStock: k === "single", stock: k === "single" ? (s.stock ?? 0) : null }))}
+                  options={[
+                    { value: "single", label: "Single Product" },
+                    { value: "bundle", label: "Box or Set" },
+                  ]}
+                />
               </div>
             )}
-            <p className={cn("rounded-xl px-3 py-2 text-sm font-bold", margin < 40 ? "bg-gulal-soft text-gulal" : "bg-mor-soft text-mor")}>
-              Profit {inr(profit)} per unit ({margin}% margin)
-            </p>
-          </Card>
-
-          <Card className="space-y-4 p-5">
-            <h2 className="font-sans text-lg font-bold">Organise</h2>
-            <Field label="Visibility">
-              <Select
-                value={shelfOf({ visibility: f.visibility, boxOnly: f.kind === "single" && f.boxOnly })}
-                onChange={(v: Shelf) => setF((x) => ({ ...x, ...fromShelf(v) }))}
-                options={shelfOptions(f.kind)}
-                menuMinWidth={320}
-              />
-            </Field>
-            {f.kind === "single" && f.boxOnly && f.visibility === "public" && (
-              <p className="-mt-2 text-xs text-ink-soft">Shoppers can open its page and see the boxes that have it, but there’s no price, Add to Cart or Buy Now.</p>
-            )}
-            <Field label="Category">
-              <Select
-                value={f.categoryId != null ? String(f.categoryId) : ""}
-                onChange={(v) => set("categoryId", v ? Number(v) : null)}
-                options={[{ value: "", label: "No category" }, ...(cats.data ?? []).map((c) => ({ value: String(c.id), label: c.name }))]}
-              />
-            </Field>
-            {f.kind === "bundle" && (
-              <Field label="Box group" hint="Boxes in the same group are shown together, e.g. Bhakti Boxes, Japa Sets">
-                <input value={f.bundleGroup} onChange={(e) => set("bundleGroup", e.target.value)} list="groups" className="field" />
-                <datalist id="groups">{groups.map((g) => <option key={g} value={g} />)}</datalist>
+            <div className="space-y-4">
+              <Field label="Name">
+                <input
+                  required
+                  value={f.name}
+                  onChange={(e) => {
+                    set("name", e.target.value);
+                    if (!slugTouched) set("slug", slugify(e.target.value));
+                  }}
+                  className="field"
+                  placeholder={isBox ? "e.g. Vrindavan Bhakti Box" : "e.g. Tulsi Jap Mala"}
+                />
               </Field>
-            )}
-          </Card>
+              <Field label="Tagline">
+                <input value={f.tagline} onChange={(e) => set("tagline", e.target.value)} className="field" maxLength={140} placeholder="One line: what it is and who it's for" />
+                <span className={cn("mt-1 block text-xs", f.tagline.length && f.tagline.length < 70 ? "text-gold-ink" : "text-ink-mute")}>
+                  {f.tagline.length}/140 · 70 to 140 reads best in Google
+                </span>
+              </Field>
+            </div>
+            <More title="More Details: admin name, web address, SKU">
+              <Field label="Admin name (optional)" hint="Only you see this, in admin lists and pickers.">
+                <input value={f.adminName} onChange={(e) => set("adminName", e.target.value)} placeholder={f.name || "e.g. Hari box, blue pack 2026"} maxLength={120} className="field" />
+              </Field>
+              <Field label="Web address" hint={`vedicvisa.com/p/${f.slug || "…"}`}>
+                <input
+                  value={f.slug}
+                  onChange={(e) => {
+                    setSlugTouched(true);
+                    set("slug", slugify(e.target.value));
+                  }}
+                  className="field"
+                />
+              </Field>
+              <Field label="SKU (optional)" hint="Leave empty and one is made from the name.">
+                <input value={f.sku} onChange={(e) => set("sku", e.target.value.toUpperCase())} placeholder={f.name.trim() ? skuBase(f.name) : "Made from the name"} className="field font-mono" />
+              </Field>
+            </More>
+          </Section>
 
-          <Card className="space-y-4 p-5">
-            <h2 className="font-sans text-lg font-bold">Stock</h2>
-            {f.kind === "bundle" && <p className="text-sm text-ink-soft">Boxes are limited by their items' stock automatically. Track a separate count only for pre-packed boxes.</p>}
-            <Toggle checked={f.trackStock} onChange={(v) => setF((s) => ({ ...s, trackStock: v, stock: v ? s.stock ?? 0 : null }))} label="Track stock" />
+          <Section n={num()} id="photos" title="Photos and Videos" desc={f.images.length ? `${f.images.length} photo${f.images.length > 1 ? "s" : ""}` : "Add at least one photo."}>
+            <MediaUploader images={f.images} onChange={(imgs) => set("images", imgs)} />
+            <VideoLinks value={f.videos} onChange={(v) => set("videos", v)} />
+          </Section>
+
+          {isBox && (
+            <Section n={num()} id="contents" title="What's Inside" desc="Add packing and delivery too, so cost and stock stay right. Shoppers only see store items.">
+              <ContentsEditor value={f.components} onChange={(c) => set("components", c)} items={items} selfId={isNew ? undefined : Number(id)} packEdits={packEdits} onPackEdits={setPackEdits} />
+            </Section>
+          )}
+
+          <Section n={num()} id="price" title="Price">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+              <Field label="Selling price">
+                <MoneyInput value={f.price} onChange={(v) => set("price", v ?? 0)} required />
+              </Field>
+              <Field label="MRP (optional)" hint="Shown struck through">
+                <MoneyInput value={f.mrp} allowEmpty onChange={(v) => set("mrp", v)} />
+              </Field>
+              {isBox ? (
+                <div className="col-span-2 sm:col-span-1">
+                  <span className="label">Your cost</span>
+                  <p className="flex min-h-12 items-center rounded-[10px] bg-paper-2 px-3 font-semibold tabular-nums ring-1 ring-line">{inr(cost)}</p>
+                  <span className="mt-1 block text-xs text-ink-mute">From the contents</span>
+                </div>
+              ) : (
+                <Field label="Your cost" className="col-span-2 sm:col-span-1">
+                  <MoneyInput value={f.cost} onChange={(v) => set("cost", v ?? 0)} />
+                </Field>
+              )}
+            </div>
+            <dl className="mt-5 grid grid-cols-3 divide-x divide-line overflow-hidden rounded-xl border border-line text-center">
+              <Figure label="Profit" value={inr(profit)} tone={profit < 0 ? "bad" : undefined} />
+              <Figure label="Margin" value={`${margin}%`} tone={margin < 40 ? "bad" : "good"} />
+              {isBox ? <Figure label="Worth shown" value={inr(worth)} /> : <Figure label="Cost" value={inr(cost)} />}
+            </dl>
+            {isBox && (
+              <p className="mt-2 text-xs text-ink-mute">
+                {worth > f.price ? `Shoppers see "Worth ${inr(worth)} if bought separately, box included. You save ${inr(worth - f.price)}."` : "Worth isn't above the price, so the worth line won't show."} Worth = items and packing at their prices, not delivery.
+              </p>
+            )}
+          </Section>
+
+          <Section n={num()} id="description" title="Description" desc="Short sections read best. Use Heading and Bullet, then check Preview.">
+            <DescriptionEditor value={f.description} onChange={(v) => set("description", v)} />
+          </Section>
+
+          <Section n={num()} id="questions" title="Questions and Answers" desc="What shoppers ask before buying. Shown on the page and to Google.">
+            <FaqEditor value={f.faqs} onChange={(v) => set("faqs", v)} />
+          </Section>
+
+          <Section n={num()} id="where" title="Where It Shows">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Visibility">
+                <Select value={shelf} onChange={(v: Shelf) => setF((x) => ({ ...x, ...fromShelf(v) }))} options={shelfOptions(f.kind)} menuMinWidth={320} />
+              </Field>
+              <Field label="Category">
+                <Select
+                  value={f.categoryId != null ? String(f.categoryId) : ""}
+                  onChange={(v) => set("categoryId", v ? Number(v) : null)}
+                  options={[{ value: "", label: "No category" }, ...(cats.data ?? []).map((c) => ({ value: String(c.id), label: c.name }))]}
+                />
+              </Field>
+              {isBox && (
+                <Field label="Box group" hint="Boxes in one group show together, e.g. Japa Sets">
+                  <input value={f.bundleGroup} onChange={(e) => set("bundleGroup", e.target.value)} list="groups" className="field" />
+                  <datalist id="groups">
+                    {groups.map((g) => (
+                      <option key={g} value={g} />
+                    ))}
+                  </datalist>
+                </Field>
+              )}
+            </div>
+            {shelf === "boxonly" && <p className="mt-2 text-xs text-ink-soft">Shoppers can open its page and see the boxes that have it, but can't buy it alone.</p>}
+            <div className="mt-5 rounded-xl border border-line p-4">
+              <Toggle checked={f.comingSoon} onChange={(v) => set("comingSoon", v)} label="Launching soon" />
+              <p className="mt-1 text-xs text-ink-mute">Shown with a Launching Soon tag; it can't be bought yet.</p>
+              {f.comingSoon && (
+                <Field label="Goes on sale by itself at (optional)" className="mt-3">
+                  <input type="datetime-local" value={f.launchAt} onChange={(e) => set("launchAt", e.target.value)} className="field" />
+                </Field>
+              )}
+            </div>
+            <More title="Shop Order: pin, boost, featured">
+              <p className="text-xs text-ink-mute">The shop sorts by what's selling in the last 14 days. Pin to lift something to the top yourself.</p>
+              <div className="grid grid-cols-2 gap-4">
+                <Field label="Pin position" hint="1 = first. Empty = automatic.">
+                  <input type="number" min={1} value={f.pinRank ?? ""} onChange={(e) => set("pinRank", e.target.value ? Math.max(1, Number(e.target.value)) : null)} className="field tabular-nums" />
+                </Field>
+                <Field label="Trending boost" hint="One sale ≈ 10 points">
+                  <input type="number" value={f.boost} onChange={(e) => set("boost", Number(e.target.value) || 0)} className="field tabular-nums" />
+                </Field>
+              </div>
+              <Toggle checked={f.featured} onChange={(v) => set("featured", v)} label="Featured" />
+            </More>
+          </Section>
+
+          <Section n={num()} id="stock" title="Stock" desc={isBox ? "Boxes follow their items' stock. Track a count only for pre-packed boxes." : undefined}>
+            <Toggle checked={f.trackStock} onChange={(v) => setF((s) => ({ ...s, trackStock: v, stock: v ? (s.stock ?? 0) : null }))} label="Track stock" />
             {f.trackStock && (
-              <Field label="Units in stock" hint="Changing this records a correction in the ledger. For deliveries, use Add stock in the ledger.">
+              <Field label="Units in stock" hint="A change here is recorded in the ledger as a correction. For deliveries use Add Stock in the ledger." className="mt-4 max-w-xs">
                 <input type="number" min={0} value={f.stock ?? 0} onChange={(e) => set("stock", Math.max(0, Number(e.target.value) || 0))} className="field tabular-nums" />
               </Field>
             )}
-            {!isNew && <div className="flex flex-wrap gap-4"><Link href={`/admin/stock/${id}`} className="inline-block text-sm font-bold text-royal">Open stock ledger</Link><Link href={`/admin/analytics/products/${id}`} className="inline-block text-sm font-bold text-royal">See sales</Link></div>}
-          </Card>
-
-          <Card className="space-y-4 p-5">
-            <h2 className="font-sans text-lg font-bold">Placement in the shop</h2>
-            <p className="text-sm text-ink-soft">By default the shop sorts by what's selling in the last 14 days. Pin to lift something to the top yourself.</p>
-            <div className="grid grid-cols-2 gap-4">
-              <Field label="Pin position" hint="1 = first. Empty = automatic.">
-                <input type="number" min={1} value={f.pinRank ?? ""} onChange={(e) => set("pinRank", e.target.value ? Math.max(1, Number(e.target.value)) : null)} className="field tabular-nums" />
-              </Field>
-              <Field label="Trending boost" hint="Extra points; one sale ≈ 10">
-                <input type="number" value={f.boost} onChange={(e) => set("boost", Number(e.target.value) || 0)} className="field tabular-nums" />
-              </Field>
-            </div>
-            <Toggle checked={f.featured} onChange={(v) => set("featured", v)} label="Featured" />
-          </Card>
-
-          <Card className="space-y-4 p-5">
-            <h2 className="font-sans text-lg font-bold">Launching soon</h2>
-            <p className="text-sm text-ink-soft">Show it in the store with a “Launching soon” tag. Shoppers can see it but can’t buy it yet.</p>
-            <Toggle checked={f.comingSoon} onChange={(v) => set("comingSoon", v)} label="Launching soon" />
-            {f.comingSoon && (
-              <Field label="Launch date (optional)" hint="It goes on sale by itself at this time. Leave empty to launch it yourself by switching the tag off.">
-                <input type="datetime-local" value={f.launchAt} onChange={(e) => set("launchAt", e.target.value)} className="field" />
-              </Field>
+            {!isNew && (
+              <div className="mt-4 flex flex-wrap gap-4 text-sm font-semibold">
+                <Link href={`/admin/stock/${id}`} className="text-royal hover:underline">
+                  Open Stock Ledger
+                </Link>
+                <Link href={`/admin/analytics/products/${id}`} className="text-royal hover:underline">
+                  See Sales
+                </Link>
+              </div>
             )}
-          </Card>
+          </Section>
 
           {!isNew && (
-            <Card className="flex items-center justify-between p-5">
-              <p className="text-sm text-ink-soft">Delete permanently. Past orders keep their details.</p>
-              <ConfirmButton onConfirm={() => del.mutate({ id: Number(id) })} confirmLabel="Delete forever" className="text-sm font-bold text-gulal">Delete</ConfirmButton>
-            </Card>
+            <div className="flex flex-wrap items-center justify-between gap-3 px-1 py-2 text-sm text-ink-mute">
+              <span>Delete permanently. Past orders keep their details.</span>
+              <ConfirmButton onConfirm={() => del.mutate({ id: Number(id) })} confirmLabel="Delete Forever" className="font-semibold text-gulal hover:underline">
+                Delete {isBox ? "Box" : "Product"}
+              </ConfirmButton>
+            </div>
           )}
+        </div>
+
+        <aside className="hidden xl:block">
+          <div className="sticky top-6 space-y-4">
+            <div className="overflow-hidden rounded-xl border border-line bg-paper">
+              <div className="aspect-[4/3] bg-paper-2">
+                {f.images[0] ? <Media src={f.images[0]} alt="" sizes="300px" className="h-full w-full object-cover" /> : <ProductArt name={f.name || "New"} seed={Number(id) || 1} />}
+              </div>
+              <div className="space-y-1.5 p-4">
+                <p className="truncate font-semibold">{f.name || "Untitled"}</p>
+                <p className="flex items-baseline gap-2 text-sm tabular-nums">
+                  <span className="font-semibold">{inr(f.price)}</span>
+                  {f.mrp && f.mrp > f.price ? <s className="text-ink-mute">{inr(f.mrp)}</s> : null}
+                </p>
+                <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+                  <VisibilityPill shelf={shelf} />
+                  <span className={cn("font-medium", margin < 40 ? "text-gulal" : "text-mor")}>{margin}% margin</span>
+                </div>
+              </div>
+            </div>
+            <nav className="rounded-xl border border-line bg-paper p-2" aria-label="Steps">
+              <p className="px-2 pt-1 pb-2 text-xs font-semibold tracking-wide text-ink-mute uppercase">Checklist</p>
+              <ul>
+                {steps.map((s) => (
+                  <li key={s.id}>
+                    <a href={`#${s.id}`} className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm hover:bg-paper-2">
+                      <span className={cn("grid size-5 place-items-center rounded-full", s.done ? "bg-mor text-white" : "ring-1 ring-line-strong")}>{s.done && <Check className="size-3" strokeWidth={3} />}</span>
+                      <span className={s.done ? "text-ink" : "text-ink-soft"}>{s.label}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          </div>
+        </aside>
+      </div>
+
+      <div className="sticky bottom-3 z-30 mt-6 flex items-center justify-between gap-3 rounded-xl border border-line bg-paper/95 px-4 py-3 shadow-float backdrop-blur xl:mr-[324px]">
+        <p className="flex min-w-0 items-center gap-2 text-sm text-ink-soft">
+          {dirty ? (
+            <>
+              <span className="size-2 shrink-0 rounded-full bg-gold" aria-hidden /> <span className="truncate">Unsaved changes{badVideos ? ` · ${badVideos} video link not valid` : ""}</span>
+            </>
+          ) : (
+            <span className="truncate">{isNew ? "Fill in the steps, then create." : "All changes saved"}</span>
+          )}
+        </p>
+        <div className="flex shrink-0 gap-2">
+          {dirty && !isNew && (
+            <Button type="button" size="sm" variant="ghost" onClick={discard} disabled={busy}>
+              Discard
+            </Button>
+          )}
+          <Button size="sm" disabled={busy || (!dirty && !isNew)}>
+            {busy && <Spinner />} {isNew ? (isBox ? "Create Box" : "Create Product") : "Save Changes"}
+          </Button>
         </div>
       </div>
     </form>
   );
+}
+
+function Figure({ label, value, tone }: { label: string; value: string; tone?: "good" | "bad" }) {
+  return (
+    <div className="px-2 py-3">
+      <dt className="text-xs text-ink-mute">{label}</dt>
+      <dd className={cn("mt-0.5 font-semibold tabular-nums", tone === "bad" && "text-gulal", tone === "good" && "text-mor")}>{value}</dd>
+    </div>
+  );
+}
+
+function VisibilityPill({ shelf }: { shelf: Shelf }) {
+  const tone = shelf === "public" ? "bg-mor-soft text-mor" : shelf === "boxonly" ? "bg-yamuna-soft text-yamuna" : shelf === "internal" ? "bg-paper-2 text-ink-soft ring-1 ring-line" : "bg-gold-soft text-gold-ink";
+  return <span className={cn("rounded-md px-2 py-0.5 text-xs font-medium", tone)}>{SHELF_LABEL[shelf]}</span>;
 }
 
 export default function EditProduct({ params }: { params: Promise<{ id: string }> }) {
@@ -465,20 +473,5 @@ export default function EditProduct({ params }: { params: Promise<{ id: string }
     <Suspense>
       <Editor key={id} id={id} />
     </Suspense>
-  );
-}
-
-function moveTo<T>(list: T[], from: number, to: number) {
-  const next = [...list];
-  const [m] = next.splice(from, 1);
-  next.splice(to, 0, m);
-  return next;
-}
-
-function PhotoBtn({ label, onClick, disabled, danger, children }: { label: string; onClick: () => void; disabled?: boolean; danger?: boolean; children: React.ReactNode }) {
-  return (
-    <button type="button" title={label} aria-label={label} disabled={disabled} onClick={onClick} className={cn("grid size-8 place-items-center rounded-full text-ink-soft hover:bg-sky hover:text-ink disabled:opacity-25", danger && "hover:bg-gulal-soft hover:text-gulal")}>
-      {children}
-    </button>
   );
 }
