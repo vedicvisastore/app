@@ -179,6 +179,8 @@ export const CONTENT_GROUPS = [
       faqAskLink: { label: "Link under the questions", value: "Ask Us" },
       videosTitle: { label: "Videos heading", value: "See It Unboxed" },
       videosLede: { label: "Videos line", value: "Watch it opened, up close, before you order." },
+      videosClose: { label: "Close the video", value: "Close Video" },
+      videosWatch: { label: "Videos link", value: "Watch on {platform}", hint: "{platform} = YouTube or Instagram" },
       saleEndsBadge: { label: "Card tag when a sale ends within 3 days", value: "Ends in {time}" },
       saleEndsIn: { label: "Product page: sale ends soon", value: "Offer Ends in" },
       saleEndsOn: { label: "Product page: sale end date", value: "Offer ends {date}" },

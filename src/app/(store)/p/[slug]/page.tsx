@@ -9,7 +9,7 @@ import { inr, launchLabel } from "@/lib/utils";
 import { plainText, snippet } from "@/lib/rich-text";
 import { FaqList, RichText } from "@/components/product/rich-text";
 import { ReadMore } from "@/components/product/read-more";
-import { VideoEmbeds } from "@/components/product/video-embeds";
+import { VideoSection } from "@/components/product/video-embeds";
 import { socialUrl } from "@/lib/settings-defaults";
 import { api } from "@/server/caller";
 import { BuyBox } from "./buy-box";
@@ -163,9 +163,7 @@ export default async function ProductPage({ params }: { params: Params }) {
       {p.videos.length > 0 && (
         <section className="pt-[var(--section-gap)]" aria-labelledby="videos">
           <Container>
-            <h2 id="videos">{c.videosTitle}</h2>
-            <p className="mt-2 text-ink-soft">{c.videosLede}</p>
-            <VideoEmbeds links={p.videos} name={p.name} />
+            <VideoSection links={p.videos} name={p.name} poster={p.images.find((x) => !/\.(mp4|webm|mov)(\?|$)/i.test(x)) ?? null} title={c.videosTitle} lede={c.videosLede} watch={c.videosWatch} close={c.videosClose} />
           </Container>
         </section>
       )}

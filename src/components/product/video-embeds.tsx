@@ -1,33 +1,131 @@
-import { parseVideo } from "@/lib/video-embed";
+"use client";
+/**
+ * "See It Unboxed": words on the left, videos on the right as same-size picture tiles with a play button (YouTube's
+ * own thumbnail; Instagram has none we may use, so the product photo). Nothing from YouTube/Instagram loads until a
+ * tile is tapped; then the platform's player opens in a dialog (Instagram's frame comes with its own header, which
+ * is fine there and looked messy inline). Several videos = a swipeable row. Phones: words on top.
+ */
+import { useRef, useState } from "react";
+import { ArrowUpRight, Play, X } from "lucide-react";
+import { parseVideo, type VideoEmbed } from "@/lib/video-embed";
+import { Media } from "@/components/ui";
 
-/** Product videos as the platforms' own players (Instagram reels, YouTube videos and Shorts). Lazy: nothing loads until scrolled near. */
-export function VideoEmbeds({ links, name }: { links: string[]; name: string }) {
-  const vids = links.map(parseVideo).filter((v) => v !== null);
+export function VideoSection({
+  links,
+  name,
+  poster,
+  title,
+  lede,
+  watch,
+  close,
+}: {
+  links: string[];
+  name: string;
+  poster: string | null;
+  title: string;
+  lede: string;
+  watch: string;
+  close: string;
+}) {
+  const vids = links.map(parseVideo).filter((v): v is VideoEmbed => v !== null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [playing, setPlaying] = useState<VideoEmbed | null>(null);
   if (!vids.length) return null;
+  const one = vids.length === 1;
+  const few = vids.length <= 3; // fit side by side on laptops; more become a swipeable row
+  const first = vids[0];
+  const platform = (v: VideoEmbed) => (v.kind === "instagram" ? "Instagram" : "YouTube");
+
+  const open = (v: VideoEmbed) => {
+    setPlaying(v);
+    dialog.current?.showModal();
+  };
+  const shut = () => {
+    dialog.current?.close();
+  };
+
   return (
-    <ul className="mt-8 flex snap-x snap-mandatory scroll-px-[var(--gutter)] gap-4 overflow-x-auto pb-2 lg:gap-6">
-      {vids.map((v, i) => (
-        <li
-          key={v.src}
-          className={
-            v.vertical
-              ? "w-[min(82vw,340px)] shrink-0 snap-start"
-              : "w-[min(88vw,640px)] shrink-0 snap-start"
-          }
-        >
-          <div className={`overflow-hidden rounded-[var(--radius-card)] border border-line bg-paper-2 ${v.kind === "instagram" ? "aspect-[9/16.6]" : v.vertical ? "aspect-[9/16]" : "aspect-video"}`}>
-            <iframe
-              src={v.src}
-              title={`${name}: video ${i + 1}`}
-              loading="lazy"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-              allowFullScreen
-              referrerPolicy="strict-origin-when-cross-origin"
-              className="h-full w-full border-0"
-            />
+    <div className={`grid items-center gap-8 lg:gap-14 ${few ? (one ? "md:grid-cols-[minmax(0,1fr)_auto]" : "lg:grid-cols-[minmax(0,1fr)_auto]") : "lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]"}`}>
+      <div className="max-w-md">
+        <h2 id="videos">{title}</h2>
+        <p className="mt-3 text-lg leading-relaxed text-ink-soft">{lede}</p>
+        <a href={first.url} target="_blank" rel="noopener noreferrer" className="mt-5 inline-flex min-h-11 items-center gap-1.5 font-bold text-royal hover:underline">
+          {watch.replace("{platform}", platform(first))}
+          <ArrowUpRight className="size-4" aria-hidden />
+        </a>
+      </div>
+
+      <ul className={`flex snap-x snap-mandatory scroll-px-[var(--gutter)] gap-4 overflow-x-auto pb-2 lg:gap-5 ${few ? "lg:overflow-visible" : ""}`}>
+        {vids.map((v, i) => (
+          <li key={v.src} className={`shrink-0 snap-start ${one ? "w-[min(72vw,320px)]" : "w-[min(64vw,250px)]"}`}>
+            <button
+              type="button"
+              onClick={() => open(v)}
+              aria-label={`Play video ${i + 1}: ${name} on ${platform(v)}`}
+              className="group relative block aspect-[4/5] w-full overflow-hidden rounded-[var(--radius-card)] bg-shyam text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-royal"
+            >
+              {v.thumb ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={v.thumb}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  className={`h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none ${v.vertical ? "scale-[1.45] group-hover:scale-[1.5]" : ""}`}
+                />
+              ) : poster ? (
+                <Media src={poster} alt="" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none" />
+              ) : null}
+              <span className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/0 to-black/10" aria-hidden />
+              <span className="absolute inset-0 grid place-items-center" aria-hidden>
+                <span className="grid size-16 place-items-center rounded-full bg-white/95 shadow-float transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none">
+                  <Play className="ml-1 size-6 fill-shyam text-shyam" />
+                </span>
+              </span>
+              <span className="absolute bottom-3 left-3 rounded-full bg-black/45 px-2.5 py-1 text-xs font-bold text-white backdrop-blur-sm">{platform(v)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      <dialog
+        ref={dialog}
+        onClose={() => setPlaying(null)}
+        onClick={(e) => e.target === e.currentTarget && shut()}
+        aria-label={name}
+        className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none place-items-center bg-transparent p-4 backdrop:bg-black/80 open:grid"
+      >
+        {playing && (
+          <div className="relative">
+            <button
+              type="button"
+              onClick={shut}
+              aria-label={close}
+              className="absolute -top-12 right-0 grid size-10 place-items-center rounded-full bg-white/15 text-white hover:bg-white/25"
+            >
+              <X className="size-5" />
+            </button>
+            <div
+              className={`overflow-hidden rounded-[var(--radius-card)] bg-black ${
+                playing.kind === "instagram"
+                  ? "aspect-[9/16.6] h-[min(82svh,760px)] max-w-[calc(100vw-2rem)] bg-white"
+                  : playing.vertical
+                    ? "aspect-[9/16] h-[min(82svh,760px)] max-w-[calc(100vw-2rem)]"
+                    : "aspect-video w-[min(92vw,1040px)]"
+              }`}
+            >
+              <iframe
+                src={playing.kind === "youtube" ? `${playing.src}&autoplay=1` : playing.src}
+                title={`${name}: video`}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowFullScreen
+                referrerPolicy="strict-origin-when-cross-origin"
+                className="h-full w-full border-0"
+              />
+            </div>
           </div>
-        </li>
-      ))}
-    </ul>
+        )}
+      </dialog>
+    </div>
   );
 }
