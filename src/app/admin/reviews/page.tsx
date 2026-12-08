@@ -252,6 +252,7 @@ function Row({ r, onEdit }: { r: AdminReview; onEdit: () => void }) {
             <span>Bought before, order since cancelled</span>
           ))}
         {r.status === "hidden" && r.hideReason && <span className="text-gulal">Hidden: {HIDE_REASON_LABEL[r.hideReason]}</span>}
+        {r.status === "pending" && r.hideReason && <span className="text-gulal">Rewritten after you hid it ({HIDE_REASON_LABEL[r.hideReason]})</span>}
       </p>
 
       {hiding ? (
@@ -383,8 +384,15 @@ function ReviewDialog({ review, products, onClose }: { review: AdminReview | nul
               <Field label="Customer’s name" hint="Shown as first name and initial, like “Priya S.”">
                 <input value={f.name} maxLength={REVIEW_NAME_MAX} onChange={(e) => setF({ ...f, name: e.target.value })} className="field" placeholder="Priya Sharma" required />
               </Field>
-              <Field label="Came from">
-                <Select aria-label="Came from" value={f.source} placeholder="Pick one" onChange={(v) => setF({ ...f, source: v })} options={ADMIN_SOURCES.map((s) => ({ value: s, label: SOURCE_LABEL[s] }))} />
+              {/* A Demo row stays Demo and real feedback never becomes Demo (the server refuses it too). */}
+              <Field label="Came from" hint={review?.source === "demo" ? "Demo reviews stay Demo. For real feedback, add a new review." : undefined}>
+                <Select
+                  aria-label="Came from"
+                  value={f.source}
+                  placeholder="Pick one"
+                  onChange={(v) => setF({ ...f, source: v })}
+                  options={ADMIN_SOURCES.filter((s) => !review || (review.source === "demo") === (s === "demo")).map((s) => ({ value: s, label: SOURCE_LABEL[s] }))}
+                />
               </Field>
               <Field label="Date received">
                 <input type="date" value={f.receivedAt} max={today} onChange={(e) => setF({ ...f, receivedAt: e.target.value })} className="field" required />

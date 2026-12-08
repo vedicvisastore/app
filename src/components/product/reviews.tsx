@@ -5,6 +5,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, MessageCircle, Pin, Star, X } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { fmt } from "@/content/defaults";
 import { REVIEW_BODY_MAX, REVIEW_BODY_MIN, REVIEW_TITLE_MAX, ratingText, type ReviewSource } from "@/lib/reviews";
@@ -16,6 +17,8 @@ import { Button, ButtonLink, Container, Spinner } from "../ui";
 import { Stars } from "./stars";
 
 type Copy = ReturnType<typeof useContent>["reviews"];
+
+const starsText = (n: number, copy: Copy) => (n === 1 ? copy.oneStar : fmt(copy.manyStars, { count: n }));
 
 const dateFmt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 
@@ -65,7 +68,7 @@ export function ProductReviews({ productId, slug, initial }: { productId: number
                   <p className="mt-1 text-sm text-ink-soft">{initial.count === 1 ? copy.basedOnOne : fmt(copy.basedOn, { count: initial.count })}</p>
                 </div>
               </div>
-              <Histogram histogram={initial.histogram} count={initial.count} />
+              <Histogram histogram={initial.histogram} count={initial.count} copy={copy} />
               <div className="mt-5">{write}</div>
             </div>
             <div>
@@ -87,9 +90,9 @@ export function ProductReviews({ productId, slug, initial }: { productId: number
   );
 }
 
-function Histogram({ histogram, count }: { histogram: number[]; count: number }) {
+function Histogram({ histogram, count, copy }: { histogram: number[]; count: number; copy: Copy }) {
   return (
-    <ul className="mt-5 space-y-1.5" aria-label="Ratings breakdown">
+    <ul className="mt-5 space-y-1.5" aria-label={copy.breakdown}>
       {[5, 4, 3, 2, 1].map((s) => {
         const n = histogram[s - 1];
         return (
@@ -101,8 +104,8 @@ function Histogram({ histogram, count }: { histogram: number[]; count: number })
               <span className="block h-full rounded-full bg-gold" style={{ width: `${count ? (n / count) * 100 : 0}%` }} />
             </span>
             <span className="w-8 text-right text-ink-mute">
-              {n}
-              <span className="sr-only">{` with ${s} ${s === 1 ? "star" : "stars"}`}</span>
+              <span aria-hidden>{n}</span>
+              <span className="sr-only">{fmt(copy.withStars, { count: n, stars: starsText(s, copy) })}</span>
             </span>
           </li>
         );
@@ -143,7 +146,7 @@ function ReviewItem({ r, copy }: { r: PublicReview; copy: Copy }) {
     <li className="py-5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Stars value={r.rating} />
-        <span className="sr-only">{`${r.rating} out of 5 stars`}</span>
+        <span className="sr-only">{fmt(copy.outOfFive, { rating: r.rating })}</span>
         {r.pinned && (
           <span className="inline-flex items-center gap-1 text-xs font-bold tracking-[0.06em] text-gold-ink uppercase">
             <Pin className="size-3" aria-hidden />
@@ -242,6 +245,7 @@ function ReviewForm({
 }) {
   const trpc = useTRPC();
   const qc = useQueryClient();
+  const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const [rating, setRating] = useState(start?.rating ?? 0);
   const [title, setTitle] = useState(start?.title ?? "");
@@ -252,6 +256,8 @@ function ReviewForm({
       onSuccess: (r) => {
         qc.invalidateQueries({ queryKey: trpc.reviews.mine.queryKey({ productId }) });
         onSent(r.status === "approved" ? "approved" : "pending");
+        // Published at once (auto-publish): reload the server-rendered summary and list so it shows.
+        if (r.status === "approved") router.refresh();
       },
       onError: (e) => setError(e.message),
     }),
@@ -265,8 +271,8 @@ function ReviewForm({
   const send = (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    if (!rating) return setError(copy.starsLabel + ": 1 to 5");
-    if (body.trim().length < REVIEW_BODY_MIN) return setError(`${copy.bodyLabel}: at least ${REVIEW_BODY_MIN} letters`);
+    if (!rating) return setError(copy.errStars);
+    if (body.trim().length < REVIEW_BODY_MIN) return setError(fmt(copy.errShort, { min: REVIEW_BODY_MIN }));
     submit.mutate({ productId, rating, title: title.trim() || undefined, body: body.trim() });
   };
   const onStarKey = (e: React.KeyboardEvent) => {
@@ -306,7 +312,7 @@ function ReviewForm({
                 type="button"
                 role="radio"
                 aria-checked={rating === s}
-                aria-label={`${s} ${s === 1 ? "star" : "stars"}: ${meanings[s - 1]}`}
+                aria-label={`${starsText(s, copy)}: ${meanings[s - 1]}`}
                 tabIndex={rating === s || (!rating && s === 1) ? 0 : -1}
                 onClick={() => setRating(s)}
                 className="grid size-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-royal"

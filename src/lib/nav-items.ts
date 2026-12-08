@@ -53,7 +53,8 @@ export const isMenuLink = (s: MenuItemSetting) => s.id.startsWith("link:");
 export function safeMenuHref(href: string | undefined) {
   const h = href?.trim();
   if (!h || h.length > 300) return undefined;
-  if (/^\/(?!\/)[^\s]*$/.test(h) || /^https:\/\/[^\s/]+\.[^\s]+$/i.test(h)) return h;
+  // No backslashes anywhere: browsers read "/\evil.com" as "//evil.com" (another site).
+  if (/^\/(?![\/\\])[^\s\\]*$/.test(h) || /^https:\/\/[^\s/\\]+\.[^\s\\]+$/i.test(h)) return h;
   return undefined;
 }
 

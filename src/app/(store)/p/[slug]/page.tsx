@@ -291,10 +291,11 @@ function jsonLd(p: NonNullable<Awaited<ReturnType<typeof load>>>, reviews: Produ
         availability: p.upcoming ? "https://schema.org/PreOrder" : p.available === 0 ? "https://schema.org/OutOfStock" : "https://schema.org/InStock",
         itemCondition: "https://schema.org/NewCondition",
       },
-      // Only real, published reviews (demo ones never reach this data).
-      ...(reviews.count > 0 && {
-        aggregateRating: { "@type": "AggregateRating", ratingValue: (Math.round(reviews.average * 10) / 10).toFixed(1), reviewCount: reviews.count, bestRating: 5, worstRating: 1 },
-        review: reviews.items.slice(0, 3).map((r) => ({
+      // Only published reviews written on this store by shoppers (`ld`): Google wants ratings collected directly
+      // from the site's users, so feedback typed in by the admin (WhatsApp etc.) stays on the page but not here.
+      ...(reviews.ld.count > 0 && {
+        aggregateRating: { "@type": "AggregateRating", ratingValue: (Math.round(reviews.ld.average * 10) / 10).toFixed(1), reviewCount: reviews.ld.count, bestRating: 5, worstRating: 1 },
+        review: reviews.ld.items.map((r) => ({
           "@type": "Review",
           reviewRating: { "@type": "Rating", ratingValue: r.rating, bestRating: 5, worstRating: 1 },
           author: { "@type": "Person", name: r.name },

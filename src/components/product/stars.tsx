@@ -1,6 +1,9 @@
+"use client";
 import { Star } from "lucide-react";
+import { fmt } from "@/content/defaults";
 import { ratingText } from "@/lib/reviews";
 import { cn } from "@/lib/utils";
+import { useContent } from "../site/content-context";
 
 /** Five stars filled to `value` (0–5, partial stars allowed). Decorative: pair it with text or an aria-label. */
 export function Stars({ value, className, size = "size-4" }: { value: number; className?: string; size?: string }) {
@@ -24,12 +27,16 @@ export function Stars({ value, className, size = "size-4" }: { value: number; cl
 
 /** "★★★★☆ 4.3 (12)": the small line on cards and next to the product name. */
 export function RatingLine({ average, count, className, label }: { average: number; count: number; className?: string; label?: string }) {
+  const copy = useContent().reviews;
+  const rating = ratingText(average);
   return (
     <span className={cn("inline-flex items-center gap-1.5 text-sm text-ink-soft", className)}>
       <Stars value={average} size="size-3.5" />
-      <span className="font-bold text-ink">{ratingText(average)}</span>
-      <span>({label ?? count})</span>
-      <span className="sr-only">{`Rated ${ratingText(average)} out of 5 from ${count} ${count === 1 ? "review" : "reviews"}`}</span>
+      <span className="font-bold text-ink" aria-hidden>
+        {rating}
+      </span>
+      <span aria-hidden>({label ?? count})</span>
+      <span className="sr-only">{count === 1 ? fmt(copy.ratedSrOne, { rating }) : fmt(copy.ratedSr, { rating, count })}</span>
     </span>
   );
 }

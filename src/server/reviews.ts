@@ -2,9 +2,9 @@
  * Product reviews. Rules in src/lib/reviews.ts. Shoppers see only approved, non-demo reviews.
  * Store reads are cached (sharedCached); approving, hiding, pinning or auto-published reviews clear the cache.
  */
-import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import type { DB } from "@/db/connect";
-import { orderItems, orders, productReviews, products, type ProductReview } from "@/db/schema";
+import { bundleItems, orderItems, orders, productReviews, products, type ProductReview } from "@/db/schema";
 import {
   BOUGHT_STATUSES,
   MAX_PINNED,
@@ -39,6 +39,14 @@ const toPublic = (r: ProductReview): PublicReview => ({
   date: r.receivedAt.toISOString(),
 });
 
+/** Reviews show only on products shoppers can open (public; "Only in boxes" items are public too). */
+async function isShown(db: DB, productId: number) {
+  const [p] = await db.select({ visibility: products.visibility }).from(products).where(eq(products.id, productId)).limit(1);
+  return p?.visibility === "public";
+}
+
+const EMPTY_PAGE = { items: [] as PublicReview[], hasMore: false };
+
 async function publicPage(db: DB, productId: number, offset: number, limit = REVIEWS_PAGE) {
   const rows = await db
     .select()
@@ -50,27 +58,47 @@ async function publicPage(db: DB, productId: number, offset: number, limit = REV
   return { items: rows.slice(0, limit).map(toPublic), hasMore: rows.length > limit };
 }
 
-/** Summary + histogram + first page for the product page (server rendered, so reviews are in the HTML). */
+/**
+ * Summary + histogram + first page for the product page (server rendered, so reviews are in the HTML).
+ * `ld` = the same figures from reviews written on this store only (source "shopper"), for search engine
+ * structured data: Google wants ratings collected directly from users of the site, so feedback the admin
+ * typed in (WhatsApp etc.) stays visible on the page but never goes into AggregateRating / Review.
+ */
 export function productReviewData(db: DB, productId: number) {
-  return sharedCached(`reviews:v1:${productId}`, { memoryMs: 30_000 }, async () => {
-    const [counts, first] = await Promise.all([
+  return sharedCached(`reviews:v2:${productId}`, { memoryMs: 30_000 }, async () => {
+    const empty = { average: 0, count: 0, histogram: [0, 0, 0, 0, 0] as ReviewHistogram, ...EMPTY_PAGE, ld: { average: 0, count: 0, items: [] as PublicReview[] } };
+    if (!(await isShown(db, productId))) return empty;
+    const where = and(eq(productReviews.productId, productId), isPublic);
+    const [counts, first, ldItems] = await Promise.all([
       db
-        .select({ rating: productReviews.rating, n: sql<number>`count(*)`.mapWith(Number) })
+        .select({ rating: productReviews.rating, source: productReviews.source, n: sql<number>`count(*)`.mapWith(Number) })
         .from(productReviews)
-        .where(and(eq(productReviews.productId, productId), isPublic))
-        .groupBy(productReviews.rating),
+        .where(where)
+        .groupBy(productReviews.rating, productReviews.source),
       publicPage(db, productId, 0),
+      db
+        .select()
+        .from(productReviews)
+        .where(and(where, eq(productReviews.source, "shopper")))
+        .orderBy(desc(productReviews.pinned), desc(productReviews.receivedAt), desc(productReviews.id))
+        .limit(3),
     ]);
-    const histogram: ReviewHistogram = [0, 0, 0, 0, 0];
-    for (const c of counts) if (c.rating >= 1 && c.rating <= 5) histogram[c.rating - 1] = c.n;
-    const count = histogram.reduce((s, n) => s + n, 0);
-    const average = count ? histogram.reduce((s, n, i) => s + n * (i + 1), 0) / count : 0;
-    return { average, count, histogram, ...first };
+    const summarise = (rows: typeof counts) => {
+      const histogram: ReviewHistogram = [0, 0, 0, 0, 0];
+      for (const c of rows) if (c.rating >= 1 && c.rating <= 5) histogram[c.rating - 1] += c.n;
+      const count = histogram.reduce((s, n) => s + n, 0);
+      const average = count ? histogram.reduce((s, n, i) => s + n * (i + 1), 0) / count : 0;
+      return { histogram, count, average };
+    };
+    const all = summarise(counts);
+    const own = summarise(counts.filter((c) => c.source === "shopper"));
+    return { ...all, ...first, ld: { average: own.average, count: own.count, items: ldItems.map(toPublic) } };
   });
 }
 export type ProductReviewData = Awaited<ReturnType<typeof productReviewData>>;
 
-export function moreReviews(db: DB, productId: number, offset: number) {
+export async function moreReviews(db: DB, productId: number, offset: number) {
+  if (!(await isShown(db, productId))) return EMPTY_PAGE;
   return publicPage(db, productId, Math.max(0, offset));
 }
 
@@ -88,13 +116,24 @@ export async function ratingSummaries(db: DB): Promise<Map<number, RatingSummary
   return new Map(rows.map((r) => [r.productId, { average: Math.round(r.average * 10) / 10, count: r.count }]));
 }
 
-/** True when the account has a paid (not cancelled/refunded) order containing exactly this product. */
+/**
+ * True when the account has a paid (not cancelled/refunded) order containing this product, either on its own
+ * or inside a box/set that holds it today (current bundle_items). So box buyers can review the items they got,
+ * which also makes "Only in boxes" items reviewable.
+ */
 export async function hasBought(db: DB, userId: number, productId: number) {
+  const boxesWithIt = db.select({ id: bundleItems.bundleId }).from(bundleItems).where(eq(bundleItems.productId, productId));
   const [row] = await db
     .select({ id: orders.id })
     .from(orders)
     .innerJoin(orderItems, eq(orderItems.orderId, orders.id))
-    .where(and(eq(orders.userId, userId), eq(orderItems.productId, productId), inArray(orders.status, [...BOUGHT_STATUSES])))
+    .where(
+      and(
+        eq(orders.userId, userId),
+        inArray(orders.status, [...BOUGHT_STATUSES]),
+        or(eq(orderItems.productId, productId), inArray(orderItems.productId, boxesWithIt)),
+      ),
+    )
     .limit(1);
   return !!row;
 }
@@ -122,24 +161,30 @@ export async function submitReview(db: DB, who: Who, input: { productId: number;
     db.select().from(productReviews).where(and(eq(productReviews.productId, input.productId), eq(productReviews.userId, who.id))).limit(1),
   ]);
   if (!bought && !mine) throw new ReviewError("Only shoppers who bought this can review it.");
-  const auto = (await getSettings(db)).reviewsAutoPublish;
+  // A review that was hidden keeps its hide reason until the admin publishes it again, and its rewrites always
+  // wait for approval (auto-publish never brings a hidden review back on its own).
+  const wasHidden = !!mine?.hideReason || mine?.status === "hidden";
+  const auto = (await getSettings(db)).reviewsAutoPublish && !wasHidden;
   const status: ReviewStatus = auto ? "approved" : "pending";
   const values = {
     rating: input.rating,
     title: input.title?.trim() || null,
     body: input.body.trim(),
     name: reviewerName(who.name),
+    // "Verified Buyer" is decided when the review is written or edited, from the orders at that moment.
+    // A later refund or a box changing its contents doesn't change an existing review.
     verified: bought,
     status,
-    hideReason: null,
+    hideReason: mine?.hideReason ?? null,
+    // An edit is checked again (unless auto-publish), and loses its pin: the pinned text was the old one.
+    pinned: auto ? (mine?.pinned ?? false) : false,
     updatedAt: new Date(),
   };
-  if (mine) {
-    // An edit is checked again (unless auto-publish), and loses its pin: the pinned text was the old one.
-    await db.update(productReviews).set({ ...values, pinned: auto ? mine.pinned : false }).where(eq(productReviews.id, mine.id));
-  } else {
-    await db.insert(productReviews).values({ ...values, productId: input.productId, userId: who.id, source: "shopper" });
-  }
+  // One review per shopper per product (unique index): two sends at once end up as one row, never an error.
+  await db
+    .insert(productReviews)
+    .values({ ...values, productId: input.productId, userId: who.id, source: "shopper" })
+    .onConflictDoUpdate({ target: [productReviews.productId, productReviews.userId], set: values });
   if (auto || mine?.status === "approved") await clearCache();
   return { status };
 }
@@ -260,10 +305,16 @@ export async function addReceivedReview(db: DB, input: ReceivedReviewInput) {
   return row.id;
 }
 
-/** Edit a review the admin typed in. Shopper reviews can't be edited by admin (only approved or hidden). */
+/**
+ * Edit a review the admin typed in. Shopper reviews can't be edited by admin (only approved or hidden).
+ * A Demo row can never become real feedback (or the other way round): its text was made up for testing,
+ * and Demo rows are stored as approved, so switching the source would publish it at once.
+ */
 export async function editReceivedReview(db: DB, id: number, input: ReceivedReviewInput) {
   const r = await getReview(db, id);
   if (r.source === "shopper") throw new ReviewError("Shopper reviews can’t be changed, only published or hidden.");
+  if ((r.source === "demo") !== (input.source === "demo"))
+    throw new ReviewError(r.source === "demo" ? "A Demo review can’t be turned into real feedback. Add the real review as a new one." : "Real feedback can’t be turned into a Demo review. Delete it instead.");
   if (input.receivedAt.getTime() > Date.now() + 864e5) throw new ReviewError("The date received can’t be in the future.");
   await db
     .update(productReviews)
