@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { arrangeMenu, type MenuItemSetting } from "@/lib/nav-items";
+import { arrangeMenu, menuLabels, type BuiltinId, type MenuItemSetting } from "@/lib/nav-items";
 import type { RibbonItem } from "@/lib/settings-defaults";
 import type { ShopLink } from "@/lib/shop-links";
 import { cn } from "@/lib/utils";
@@ -99,7 +99,11 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
   const boxes = sets.find((s) => s.slug === "bhakti-boxes");
   const items = sets.find((s) => s.slug === "items");
   const kits = sets.filter((s) => s !== boxes && s !== items);
-  const setLeaf = (s: ShopLink): NavEntry => ({ id: `set:${s.slug}`, label: s.label, href: s.href, slug: s.slug, chip: true });
+  // The owner's own names for built-in items (Admin → Shop menu), else the Store text wording. Renamed sets
+  // (Bhakti Boxes, single items) carry the new name everywhere: bar, Shop panel, phone chips and drawer.
+  const own = menuLabels(menuItems);
+  const L = (id: BuiltinId, fallback: string) => own[id] ?? fallback;
+  const setLeaf = (s: ShopLink): NavEntry => ({ id: `set:${s.slug}`, label: s.slug === "bhakti-boxes" ? L("boxes", s.label) : s.slug === "items" ? L("items", s.label) : s.label, href: s.href, slug: s.slug, chip: true });
   /**
    * THE menu: desktop row, phone drawer and phone chip row all render from this one list.
    * `defaults` is the built-in menu; the owner's order / hidden items / extra links are applied by arrangeMenu (nav-items.ts).
@@ -107,7 +111,7 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
   const defaults: NavEntry[] = [
     {
       id: "shop",
-      label: copy.shop,
+      label: L("shop", copy.shop),
       href: "/shop",
       columns: [
         { label: copy.byType, items: sets.map(setLeaf) },
@@ -115,20 +119,20 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
       ],
     },
     ...[boxes, items].filter((s) => !!s).map(setLeaf),
-    ...(kits.length ? [{ id: "kits", label: copy.kits, items: kits.map(setLeaf) }] : []),
-    { id: "new", label: copy.newLaunches, href: "/new", icon: Sparkles, hint: copy.newHint, chip: true },
-    { id: "deals", label: copy.deals, href: "/deals", dot: "bg-gulal", icon: BadgePercent, hint: copy.dealsHint, chip: true, tone: "gulal" },
+    ...(kits.length ? [{ id: "kits", label: L("kits", copy.kits), items: kits.map(setLeaf) }] : []),
+    { id: "new", label: L("newLaunches", copy.newLaunches), href: "/new", icon: Sparkles, hint: copy.newHint, chip: true },
+    { id: "deals", label: L("deals", copy.deals), href: "/deals", dot: "bg-gulal", icon: BadgePercent, hint: copy.dealsHint, chip: true, tone: "gulal" },
     ...festivals.map((f) => ({ id: `page:${f.slug}`, label: f.name, href: `/c/${f.slug}`, dot: DOT[f.accent] ?? "bg-gulal", icon: CalendarHeart, hint: copy.specialHint, chip: true })),
-    { id: "about", label: copy.about, href: "/about", icon: BookOpen, hint: copy.aboutHint, chip: true },
+    { id: "about", label: L("about", copy.about), href: "/about", icon: BookOpen, hint: copy.aboutHint, chip: true },
     {
       id: "help",
-      label: copy.help,
+      label: L("help", copy.help),
       align: "right",
       items: [
-        { id: "track", label: copy.track, href: "/track", icon: Truck, chip: true },
-        { id: "orders", label: copy.orders, href: signedIn ? "/account" : "/login?next=/account", icon: Package },
-        { id: "contact", label: copy.contact, href: "/contact", icon: MessageCircle },
-        { id: "shipping", label: copy.shipping, href: "/shipping", icon: RotateCcw },
+        { id: "track", label: L("track", copy.track), href: "/track", icon: Truck, chip: true },
+        { id: "orders", label: L("orders", copy.orders), href: signedIn ? "/account" : "/login?next=/account", icon: Package },
+        { id: "contact", label: L("contact", copy.contact), href: "/contact", icon: MessageCircle },
+        { id: "shipping", label: L("shipping", copy.shipping), href: "/shipping", icon: RotateCcw },
       ],
     },
   ];

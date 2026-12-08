@@ -2,7 +2,8 @@
  * Owner-editable main menu (Admin → Shop menu → 1. Main Menu).
  *
  * The header builds its default menu as a list of entries with ids (shop, set:bhakti-boxes, new, page:<slug>, help…).
- * Settings `menuItems` only stores the owner's ORDER, which built-in items are hidden and any extra links.
+ * Settings `menuItems` only stores the owner's ORDER, which built-in items are hidden, renamed built-ins (`label`)
+ * and any extra links.
  * Empty settings = the default menu exactly. `arrangeMenu()` applies the settings to the default list, so the
  * desktop menu, the phone chip row and the phone drawer (all rendered from the same list) always agree.
  */
@@ -31,7 +32,10 @@ export const BUILTIN_INFO: Record<BuiltinId, { label: string; hint: string }> = 
   shipping: { label: "Shipping & Returns", hint: "/shipping" },
 };
 
-/** One saved row. Built-in: `{id, hidden?}`. Extra link: `{id: "link:<x>", label, href, newTab?, hidden?}`. */
+/**
+ * One saved row. Built-in: `{id, hidden?, label?}` (label = the owner's own name for it, empty = the Store text
+ * wording). Extra link: `{id: "link:<x>", label, href, newTab?, hidden?, in?}`.
+ */
 export type MenuItemSetting = {
   id: string;
   hidden?: boolean;
@@ -48,6 +52,27 @@ export const MENU_LABEL_MAX = 30;
 const isBuiltin = (id: string): id is BuiltinId => (TOP_BUILTINS as readonly string[]).includes(id) || (HELP_BUILTINS as readonly string[]).includes(id);
 export const isHelpBuiltin = (id: string): id is HelpBuiltin => (HELP_BUILTINS as readonly string[]).includes(id);
 export const isMenuLink = (s: MenuItemSetting) => s.id.startsWith("link:");
+/** Built-ins the owner can rename. Custom Pages is several pages, each named in Admin → Custom pages. */
+export const canRename = (id: string) => isBuiltin(id) && id !== "customPages";
+
+/** The owner's own names for built-ins (header uses them instead of the Store text wording). */
+export function menuLabels(saved: MenuItemSetting[] | undefined): Partial<Record<BuiltinId, string>> {
+  const out: Partial<Record<BuiltinId, string>> = {};
+  for (const r of cleanMenuItems(saved)) if (!isMenuLink(r) && r.label) out[r.id as BuiltinId] = r.label;
+  return out;
+}
+
+/** A friendly reason why a typed link can't be used (null = fine). Same rules as safeMenuHref. */
+export function menuHrefProblem(href: string | undefined): string | null {
+  const h = href?.trim() ?? "";
+  if (!h) return "Choose a page, or type where the link goes.";
+  if (/\s/.test(h)) return "A link can't have spaces in it.";
+  if (h.length > 300) return "That link is too long (300 letters at most).";
+  if (/^http:\/\//i.test(h)) return "Use the secure address: start it with https:// instead of http://";
+  if (h.startsWith("//") || h.includes("\\")) return "That link isn't allowed. Use a store page like /deals or a full https:// address.";
+  if (!h.startsWith("/") && !/^https:\/\//i.test(h)) return /^[\w-]+(\.[\w-]+)+/.test(h) ? `Add https:// in front: https://${h}` : "Start a store page with / (like /deals) or a website with https://";
+  return safeMenuHref(h) ? null : "That doesn't look like a full web address (for example https://example.com/page).";
+}
 
 /** Only store paths (/deals, /c/holi) and https links. */
 export function safeMenuHref(href: string | undefined) {
@@ -72,7 +97,8 @@ export function cleanMenuItems(raw: unknown): MenuItemSetting[] {
     const hidden = s.hidden === true ? true : undefined;
     if (isBuiltin(id)) {
       seen.add(id);
-      out.push({ id, ...(hidden && { hidden }), ...(isHelpBuiltin(id) && { in: "help" as const }) });
+      const label = canRename(id) && typeof s.label === "string" ? s.label.trim().slice(0, MENU_LABEL_MAX) : "";
+      out.push({ id, ...(hidden && { hidden }), ...(label && { label }), ...(isHelpBuiltin(id) && { in: "help" as const }) });
     } else if (/^link:[a-z0-9-]{1,40}$/.test(id) && links < MAX_MENU_LINKS) {
       const label = typeof s.label === "string" ? s.label.trim().slice(0, MENU_LABEL_MAX) : "";
       const href = safeMenuHref(typeof s.href === "string" ? s.href : undefined);
