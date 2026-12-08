@@ -25,7 +25,6 @@ export async function dashboardData(db: DB, now = new Date()) {
   const todayStart = indiaMidnight(now);
   const yesterdayStart = new Date(todayStart.getTime() - DAY);
   const chartStart = new Date(todayStart.getTime() - (CHART_DAYS - 1) * DAY);
-  const since = (days: number) => new Date(now.getTime() - days * DAY);
   const paid = and(isNotNull(orders.paidAt), notInArray(orders.status, ["cancelled", "refunded"]));
 
   /** Sum + count of paid orders with paid_at in [from, to). */
@@ -34,8 +33,12 @@ export async function dashboardData(db: DB, now = new Date()) {
     n: sql<number>`count(*) filter (where ${orders.paidAt} >= ${ts(from)} and ${orders.paidAt} < ${ts(to)})`.mapWith(Number),
   });
   const t1 = win(todayStart, now), t0 = win(yesterdayStart, new Date(now.getTime() - DAY));
-  const w1 = win(since(7), now), w0 = win(since(14), since(7));
-  const m1 = win(since(30), now), m0 = win(since(60), since(30));
+  // Cards are calendar days in India time, today included (the 30-day card = the chart). The previous period is the
+  // same span shifted back and cut at the same time of day, so a half-finished today isn't compared with a full day.
+  const weekStart = new Date(todayStart.getTime() - 6 * DAY);
+  const back = (d: Date, days: number) => new Date(d.getTime() - days * DAY);
+  const w1 = win(weekStart, now), w0 = win(back(weekStart, 7), back(now, 7));
+  const m1 = win(chartStart, now), m0 = win(back(chartStart, CHART_DAYS), back(now, CHART_DAYS));
 
   const [
     [sums],
@@ -55,7 +58,7 @@ export async function dashboardData(db: DB, now = new Date()) {
     db
       .select({ t1n: t1.n, t1t: t1.total, t0n: t0.n, t0t: t0.total, w1n: w1.n, w1t: w1.total, w0n: w0.n, w0t: w0.total, m1n: m1.n, m1t: m1.total, m0n: m0.n, m0t: m0.total })
       .from(orders)
-      .where(and(paid, gte(orders.paidAt, since(60)))),
+      .where(and(paid, gte(orders.paidAt, back(chartStart, CHART_DAYS)))),
     db
       .select({
         day: sql<string>`to_char(${orders.paidAt} at time zone 'Asia/Kolkata', 'YYYY-MM-DD')`,
@@ -75,7 +78,7 @@ export async function dashboardData(db: DB, now = new Date()) {
     db
       .select({ id: orders.id, number: orders.number, email: orders.email, status: orders.status, total: orders.total, createdAt: orders.createdAt, name: sql<string>`${orders.shippingAddress}->>'name'`, city: sql<string>`${orders.shippingAddress}->>'city'` })
       .from(orders)
-      .where(sql`${orders.status} <> 'pending_payment'`)
+      .where(isNotNull(orders.paidAt))
       .orderBy(desc(orders.createdAt))
       .limit(8),
     db
@@ -87,17 +90,28 @@ export async function dashboardData(db: DB, now = new Date()) {
       })
       .from(orderItems)
       .innerJoin(orders, eq(orders.id, orderItems.orderId))
-      .where(and(paid, gte(orders.paidAt, since(30))))
+      .where(and(paid, gte(orders.paidAt, chartStart)))
       .groupBy(orderItems.productId, sql`case when ${orderItems.productId} is null then ${orderItems.name} end`)
       .orderBy(desc(sql`sum(${orderItems.lineTotal})`))
       .limit(5),
-    // One row per buyer (by email): first and latest paid order, how many.
-    db
-      .select({ first: sql<string>`min(${orders.paidAt})`, last: sql<string>`max(${orders.paidAt})`, n: count() })
-      .from(orders)
-      .where(paid)
-      .groupBy(sql`lower(${orders.email})`),
-    db.select({ n: count() }).from(users).where(gte(users.createdAt, since(30))),
+    // Buyers (one per email) counted in SQL: active in the 30 days, of them new vs came back, repeat buyers ever.
+    (() => {
+      const b = db
+        .select({ first: sql<Date>`min(${orders.paidAt})`.as("first_paid"), last: sql<Date>`max(${orders.paidAt})`.as("last_paid"), n: sql<number>`count(*)`.as("n") })
+        .from(orders)
+        .where(paid)
+        .groupBy(sql`lower(${orders.email})`)
+        .as("b");
+      return db
+        .select({
+          active: sql<number>`count(*) filter (where ${b.last} >= ${ts(chartStart)})`.mapWith(Number),
+          fresh: sql<number>`count(*) filter (where ${b.last} >= ${ts(chartStart)} and ${b.first} >= ${ts(chartStart)})`.mapWith(Number),
+          repeat: sql<number>`count(*) filter (where ${b.n} >= 2)`.mapWith(Number),
+          all: sql<number>`count(*)`.mapWith(Number),
+        })
+        .from(b);
+    })(),
+    db.select({ n: count() }).from(users).where(gte(users.createdAt, chartStart)),
     db
       .select()
       .from(discounts)
@@ -131,8 +145,7 @@ export async function dashboardData(db: DB, now = new Date()) {
     return { day, total: d?.total ?? 0, orders: d?.n ?? 0 };
   });
 
-  const s30 = since(30).getTime();
-  const active = buyers.filter((b) => new Date(b.last).getTime() >= s30);
+  const c = buyers[0] ?? { active: 0, fresh: 0, repeat: 0, all: 0 };
   const status = Object.fromEntries(byStatus.map((s) => [s.status, s.n])) as Record<string, number>;
 
   return {
@@ -159,11 +172,11 @@ export async function dashboardData(db: DB, now = new Date()) {
     recent,
     top,
     customers: {
-      buyers30: active.length,
-      new30: active.filter((b) => new Date(b.first).getTime() >= s30).length,
-      returning30: active.filter((b) => new Date(b.first).getTime() < s30).length,
-      repeatAllTime: buyers.filter((b) => b.n >= 2).length,
-      allTime: buyers.length,
+      buyers30: c.active,
+      new30: c.fresh,
+      returning30: c.active - c.fresh,
+      repeatAllTime: c.repeat,
+      allTime: c.all,
       newAccounts30: newAccounts[0]?.n ?? 0,
     },
     offers: offers

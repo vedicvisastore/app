@@ -94,21 +94,21 @@ function QuickLinks() {
 }
 
 // ── Needs you now ───────────────────────────────────────
-type Need = { key: string; count: number; label: string; hint?: string; href: string; icon: LucideIcon; urgent?: boolean };
+type Need = { key: string; count: number; label: string; hint?: string; href: string | null; icon: LucideIcon; urgent?: boolean };
 
 function NeedsYou({ data }: { data: Data }) {
   const n = data.needs;
   const soldNames = data.restockTop.map((i) => i.name).join(", ");
-  const items: Need[] = [
-    { key: "pack", count: n.toPack, label: n.toPack === 1 ? "Paid order to pack" : "Paid orders to pack", hint: "Oldest first in the packing queue", href: "/admin/orders?status=paid&sort=old", icon: Package, urgent: true },
-    { key: "short", count: n.stockShort.length, label: n.stockShort.length === 1 ? "Paid order was short of stock" : "Paid orders were short of stock", hint: "Restock or contact the customer before packing", href: n.stockShort.length === 1 ? `/admin/orders/${n.stockShort[0].id}` : "/admin/orders?status=paid", icon: AlertTriangle, urgent: true },
-    { key: "tickets", count: n.tickets, label: n.tickets === 1 ? "Support ticket needs a reply" : "Support tickets need a reply", href: "/admin/support", icon: MessageCircle, urgent: true },
-    { key: "soldout", count: n.soldOut, label: n.soldOut === 1 ? "Item sold out" : "Items sold out", hint: [n.boxesOut ? `${plural(n.boxesOut, "box or set", "boxes and sets")} can't sell` : "", soldNames].filter(Boolean).join(" · "), href: "/admin/restock", icon: PackageX, urgent: true },
-    { key: "ship", count: n.toShip, label: n.toShip === 1 ? "Packed order to ship" : "Packed orders to ship", hint: "Add the India Post tracking number when you ship", href: "/admin/orders?status=packed&sort=old", icon: Truck },
-    { key: "reviews", count: n.reviews, label: n.reviews === 1 ? "Review waiting for approval" : "Reviews waiting for approval", href: "/admin/reviews", icon: Star },
-    { key: "low", count: n.low, label: n.low === 1 ? "Item running low" : "Items running low", hint: "Refill before it stops a box", href: "/admin/restock", icon: PackageX },
-    { key: "unpaid", count: n.unpaid, label: n.unpaid === 1 ? "Unpaid order in progress" : "Unpaid orders in progress", hint: "Closed automatically after 2 hours if not paid", href: "/admin/orders?status=pending_payment", icon: Clock },
-  ].filter((i) => i.count > 0);
+  const items = ([
+    { key: "pack", count: n.toPack, label: n.toPack === 1 ? "Paid Order to Pack" : "Paid Orders to Pack", hint: "Oldest first in the packing queue", href: "/admin/orders?status=paid&sort=old", icon: Package, urgent: true },
+    { key: "short", count: n.stockShort.length, label: n.stockShort.length === 1 ? "Paid Order Short of Stock" : "Paid Orders Short of Stock", hint: "Restock or contact the customer before packing", href: n.stockShort.length === 1 ? `/admin/orders/${n.stockShort[0].id}` : null, icon: AlertTriangle, urgent: true },
+    { key: "tickets", count: n.tickets, label: n.tickets === 1 ? "Support Ticket Needs a Reply" : "Support Tickets Need a Reply", href: "/admin/support", icon: MessageCircle, urgent: true },
+    { key: "soldout", count: n.soldOut, label: n.soldOut === 1 ? "Item Sold Out" : "Items Sold Out", hint: [n.boxesOut ? `${plural(n.boxesOut, "box or set", "boxes and sets")} can't sell` : "", soldNames].filter(Boolean).join(" · "), href: "/admin/restock", icon: PackageX, urgent: true },
+    { key: "ship", count: n.toShip, label: n.toShip === 1 ? "Packed Order to Ship" : "Packed Orders to Ship", hint: "Add the India Post tracking number when you ship", href: "/admin/orders?status=packed&sort=old", icon: Truck },
+    { key: "reviews", count: n.reviews, label: n.reviews === 1 ? "Review Waiting for Approval" : "Reviews Waiting for Approval", href: "/admin/reviews", icon: Star },
+    { key: "low", count: n.low, label: n.low === 1 ? "Item Running Low" : "Items Running Low", hint: "Refill before it stops a box", href: "/admin/restock", icon: PackageX },
+    { key: "unpaid", count: n.unpaid, label: n.unpaid === 1 ? "Unpaid Order in Progress" : "Unpaid Orders in Progress", hint: "Closed automatically after 2 hours if not paid", href: "/admin/orders?status=pending_payment", icon: Clock },
+  ] satisfies Need[]).filter((i) => i.count > 0) as Need[];
   const actionable = items.filter((i) => i.key !== "unpaid");
 
   return (
@@ -127,25 +127,47 @@ function NeedsYou({ data }: { data: Data }) {
         <ul className="mt-3 grid gap-3 xl:grid-cols-2">
           {items.map((i) => (
             <li key={i.key}>
-              <Link href={i.href} className={cn("group flex h-full items-center gap-4 rounded-xl border bg-paper p-4 shadow-[0_1px_2px_rgb(16_24_40/0.04)] hover:border-line-strong hover:bg-sky/40", i.urgent ? "border-l-4 border-line border-l-gulal" : "border-line", focusRing)}>
-                <span className={cn("grid size-10 shrink-0 place-items-center rounded-lg", i.urgent ? "bg-gulal-soft text-gulal" : "bg-sky text-ink-soft")} aria-hidden>
-                  <i.icon className="size-5" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-baseline gap-2">
-                    <span className="text-2xl font-semibold tabular-nums">{i.count}</span>
-                    <span className="font-semibold">{i.label}</span>
-                  </span>
-                  {i.hint && <span className="mt-0.5 block truncate text-sm text-ink-soft">{i.hint}</span>}
-                  {i.key === "short" && n.stockShort.length > 1 && <span className="mt-0.5 block truncate text-sm text-ink-soft">{n.stockShort.map((o) => o.number).join(", ")}</span>}
-                </span>
-                <ChevronRight className="size-5 shrink-0 text-ink-mute group-hover:text-royal" aria-hidden />
-              </Link>
+              {i.href ? (
+                <Link href={i.href} className={cn("group flex h-full items-center gap-4 rounded-xl border bg-paper p-4 shadow-[0_1px_2px_rgb(16_24_40/0.04)] hover:border-line-strong hover:bg-sky/40", i.urgent ? "border-l-4 border-line border-l-gulal" : "border-line", focusRing)}>
+                  <NeedBody i={i} />
+                  <ChevronRight className="size-5 shrink-0 text-ink-mute group-hover:text-royal" aria-hidden />
+                </Link>
+              ) : (
+                <div className={cn("flex h-full items-center gap-4 rounded-xl border bg-paper p-4 shadow-[0_1px_2px_rgb(16_24_40/0.04)]", i.urgent ? "border-l-4 border-line border-l-gulal" : "border-line")}>
+                  <NeedBody i={i}>
+                    {i.key === "short" && (
+                      <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm">
+                        {n.stockShort.map((o) => (
+                          <Link key={o.id} href={`/admin/orders/${o.id}`} className={cn("font-semibold text-royal hover:underline", focusRing)}>{o.number}</Link>
+                        ))}
+                      </span>
+                    )}
+                  </NeedBody>
+                </div>
+              )}
             </li>
           ))}
         </ul>
       )}
     </section>
+  );
+}
+
+function NeedBody({ i, children }: { i: Need; children?: React.ReactNode }) {
+  return (
+    <>
+      <span className={cn("grid size-10 shrink-0 place-items-center rounded-lg", i.urgent ? "bg-gulal-soft text-gulal" : "bg-sky text-ink-soft")} aria-hidden>
+        <i.icon className="size-5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline gap-2">
+          <span className="text-2xl font-semibold tabular-nums">{i.count}</span>
+          <span className="font-semibold">{i.label}</span>
+        </span>
+        {i.hint && <span className="mt-0.5 block truncate text-sm text-ink-soft">{i.hint}</span>}
+        {children}
+      </span>
+    </>
   );
 }
 
@@ -189,8 +211,8 @@ function Sales({ data }: { data: Data }) {
       <h2 id="sales-title" className="font-sans text-lg font-semibold">Sales</h2>
       <div className="mt-3 grid gap-4 md:grid-cols-3">
         <PeriodCard title="Today So Far" p={data.sales.today} against="yesterday by this time" />
-        <PeriodCard title="Last 7 Days" p={data.sales.week} against="the 7 days before" />
-        <PeriodCard title="Last 30 Days" p={data.sales.month} against="the 30 days before" />
+        <PeriodCard title="Last 7 Days, With Today" p={data.sales.week} against="the 7 days before, up to this time" />
+        <PeriodCard title="Last 30 Days, With Today" p={data.sales.month} against="the 30 days before, up to this time" />
       </div>
       <DailyChart days={data.days} />
     </section>
@@ -202,9 +224,9 @@ const longDay = (day: string) => new Date(day + "T12:00:00+05:30").toLocaleDateS
 
 /** A round axis top above the biggest day (in rupees, as paise). */
 function niceMax(maxPaise: number) {
-  const r = Math.max(1, maxPaise / 100);
+  const r = Math.max(10, maxPaise / 100);
   const pow = 10 ** Math.floor(Math.log10(r));
-  const step = [1, 2, 2.5, 5, 10].find((s) => s * pow >= r) ?? 10;
+  const step = [1, 2, 5, 10].find((s) => s * pow >= r) ?? 10;
   return step * pow * 100;
 }
 
@@ -231,7 +253,8 @@ function DailyChart({ days }: { days: Data["days"] }) {
   const slot = pw / days.length;
   const bw = Math.max(4, slot - 4);
   const y = (v: number) => T + ph - (v / top) * ph;
-  const ticks = [0, top / 2, top];
+  // top is a whole number of rupees ≥ ₹10 with steps 1/2/5, so half of it is whole rupees too
+  const ticks = [0, Math.round(top / 200) * 100, top];
   const last = days.length - 1;
 
   const summary =
@@ -276,8 +299,8 @@ function DailyChart({ days }: { days: Data["days"] }) {
         </svg>
         {hover != null && (
           <div
-            className="pointer-events-none absolute top-0 z-10 -translate-x-1/2 rounded-lg border border-line bg-paper px-3 py-2 text-sm shadow-md"
-            style={{ left: `${((L + hover * slot + slot / 2) / W) * 100}%` }}
+            className={cn("pointer-events-none absolute top-0 z-10 rounded-lg border border-line bg-paper px-3 py-2 w-max text-sm whitespace-nowrap shadow-md", hover < 4 ? "translate-x-0" : hover > days.length - 5 ? "-translate-x-full" : "-translate-x-1/2")}
+            style={{ left: `${((L + hover * slot + (hover < 4 ? 0 : hover > days.length - 5 ? slot : slot / 2)) / W) * 100}%` }}
             aria-hidden
           >
             <p className="font-semibold">{longDay(days[hover].day)}{hover === last && " (so far)"}</p>
