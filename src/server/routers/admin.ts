@@ -42,6 +42,7 @@ import { productSalesDetail, productSalesTable } from "../product-analytics";
 import { clearEditCookie, clearPreviewCookie, editCookie, encodePreview, previewCookie } from "../content-preview";
 import { moveStock, setStock } from "../stock";
 import { restockReport } from "../restock";
+import { dashboardData } from "../dashboard";
 import { businessInfo, invoiceData, labelData } from "../documents";
 import { ALLOWED_MEDIA, mediaBucket, presignUpload } from "../storage";
 import { adminProcedure, protectedProcedure, router } from "../trpc";
@@ -155,30 +156,11 @@ function orderWhere(input: z.infer<typeof orderFilter>) {
 }
 
 export const adminRouter = router({
-  dashboard: adminProcedure.query(async ({ ctx }) => {
-    const db = ctx.db;
-    const day = (n: number) => new Date(Date.now() - n * 864e5);
-    const paid = and(isNotNull(orders.paidAt), notInArray(orders.status, ["cancelled", "refunded"]));
-    const revenue = async (since: Date) => {
-      const [r] = await db.select({ total: sum(orders.total).mapWith(Number), n: count() }).from(orders).where(and(paid, gte(orders.paidAt, since)));
-      return { total: r.total ?? 0, orders: r.n };
-    };
-    const [today, week, month, byStatus, recent, top] = await Promise.all([
-      revenue(new Date(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) + "T00:00:00+05:30")),
-      revenue(day(7)),
-      revenue(day(30)),
-      db.select({ status: orders.status, n: count() }).from(orders).groupBy(orders.status),
-      db.select().from(orders).where(sql`${orders.status} <> 'pending_payment'`).orderBy(desc(orders.createdAt)).limit(8),
-      db
-        .select({ name: orderItems.name, qty: sum(orderItems.qty).mapWith(Number), revenue: sum(orderItems.lineTotal).mapWith(Number) })
-        .from(orderItems)
-        .innerJoin(orders, eq(orders.id, orderItems.orderId))
-        .where(and(paid, gte(orders.paidAt, day(30))))
-        .groupBy(orderItems.name)
-        .orderBy(desc(sum(orderItems.qty)))
-        .limit(6),
-    ]);
-    return { today, week, month, byStatus: Object.fromEntries(byStatus.map((s) => [s.status, s.n])) as Record<string, number>, recent, top };
+  dashboard: adminProcedure.query(({ ctx }) => dashboardData(ctx.db)),
+  /** Orders per status, for the Orders page tabs. */
+  orderCounts: adminProcedure.query(async ({ ctx }) => {
+    const rows = await ctx.db.select({ status: orders.status, n: count() }).from(orders).groupBy(orders.status);
+    return Object.fromEntries(rows.map((s) => [s.status, s.n])) as Record<string, number>;
   }),
 
   // ── Products & bundles ─────────────────────────────────

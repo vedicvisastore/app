@@ -150,8 +150,8 @@ function Orders() {
   const docs = useOrderDocs((m) => toast(m, "error"));
   const [invoiceFor, setInvoiceFor] = useState<number | null>(null);
   const [labelsOpen, setLabelsOpen] = useState(false);
-  const dash = useQuery(trpc.admin.dashboard.queryOptions());
-  const counts = dash.data?.byStatus ?? {};
+  const dash = useQuery(trpc.admin.orderCounts.queryOptions());
+  const counts = dash.data ?? {};
   const products = useQuery({ ...trpc.admin.products.queryOptions({}), enabled: open || !!get("product") });
   const productOptions = useMemo(
     () => [{ value: "", label: "Any product" }, ...(products.data ?? []).filter((p) => p.visibility !== "internal").map((p) => ({ value: String(p.id), label: adminLabel(p) }))],
