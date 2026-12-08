@@ -12,7 +12,7 @@ import { shelfOf } from "@/lib/shelf";
 import { COLUMNS, LEGACY_COLUMNS, VISIBILITY_LABEL, VISIBILITY_VALUE, type ColKey, type RawRow, type SheetName } from "@/lib/catalogue-sheet";
 import { faqsToText, parseFaqs, type Faq } from "@/lib/rich-text";
 import { parseVideo, VIDEO_LIMIT } from "@/lib/video-embed";
-import { refreshBoxCosts } from "./box-cost";
+import { MAX_COST, refreshBoxCosts } from "./box-cost";
 import { normSku, SKU_RE, uniqueSku } from "@/lib/sku";
 import { inr, slugify } from "@/lib/utils";
 import { setStock } from "./stock";
@@ -65,6 +65,11 @@ function money(s: string): number | Bad {
   const t = s.replace(/[₹,\s]/g, "");
   if (!/^\d+(\.\d{1,2})?$/.test(t)) return bad(`“${s}” is not an amount in rupees`);
   return Math.round(parseFloat(t) * 100);
+}
+/** A cost cell (PoP, POC, old Cost): an amount up to ₹1 crore. */
+function costMoney(s: string): number | Bad {
+  const v = money(s);
+  return !isBad(v) && v > MAX_COST ? bad("is more than ₹1 crore") : v;
 }
 function int(s: string, min: number, max: number): number | Bad {
   const t = s.replace(/,/g, "").trim();
@@ -128,6 +133,8 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
     return { r, errors, existing, key, sku };
   });
   const fileKeys = new Set(keyed.filter((k) => !k.existing && k.key).map((k) => k.key));
+  /** URLs of boxes (in the store or new on this file's Boxes sheet): a box can only hold single items. */
+  const boxKeys = new Set([...all.filter((p) => p.kind === "bundle").map((p) => p.slug), ...keyed.filter((k) => !k.existing && k.key && k.r.sheet === "Boxes").map((k) => k.key)]);
   const keyBySku = new Map(keyed.filter((k) => !k.existing && k.sku).map((k) => [k.sku, k.key]));
   /** A contents line's item (URL or SKU) → its URL, or undefined. */
   const itemKey = (s: string) => {
@@ -172,9 +179,9 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
     });
     take("price", money);
     take("mrp", money);
-    take("originalCost", money);
-    take("otherCost", money);
-    take("legacyCost", money);
+    take("originalCost", costMoney);
+    take("otherCost", costMoney);
+    take("legacyCost", costMoney);
     // Old files have one "Cost" column = the whole cost: keep Your Cost as the file says (PoP = Cost − POC).
     if (patch.legacyCost !== undefined) {
       if (patch.originalCost === undefined) {
@@ -213,6 +220,7 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
           const u = itemKey(raw);
           if (!u) return bad(`item ${raw} is not in the store or this file`);
           if (u === key) return bad("a box can't contain itself");
+          if (boxKeys.has(u)) return bad(`a box can't contain another box (${raw})`);
           if (qty < 1 || qty > 50) return bad(`quantity for ${raw} should be 1 to 50`);
           const same = items.find((i) => i.url === u);
           if (same) same.qty += qty;
@@ -304,6 +312,8 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
     };
     const idByUrl = new Map(all.map((p) => [p.slug, p.id]));
     const costChanged = new Set<number>();
+    /** Boxes whose own POC changed (their PoP follows the contents). */
+    const boxCostChanged = new Set<number>();
     const contentsChanged = new Set<number>();
 
     const fields = async (patch: Patch) => {
@@ -341,12 +351,12 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
         .values({ ...f, sku: p.sku, name: p.patch.name!, price: p.patch.price!, slug: p.url, kind: p.sheet === "Boxes" ? "bundle" : "single", visibility: (p.patch.visibility as Visibility | undefined) ?? "hidden", stock: null })
         .returning({ id: products.id });
       idByUrl.set(p.url, row.id);
-      if (p.patch.originalCost !== undefined || p.patch.otherCost !== undefined) costChanged.add(row.id);
+      if (p.patch.originalCost !== undefined || p.patch.otherCost !== undefined) (p.sheet === "Boxes" ? boxCostChanged : costChanged).add(row.id);
     }
     for (const p of plans.filter((x) => x.action === "update")) {
       const f = await fields(p.patch);
       if (Object.keys(f).length) await tx.update(products).set({ ...f, updatedAt: new Date() }).where(eq(products.id, p.existing!.id));
-      if ((p.patch.originalCost ?? p.existing!.originalCost) !== p.existing!.originalCost || (p.patch.otherCost ?? p.existing!.otherCost) !== p.existing!.otherCost) costChanged.add(p.existing!.id);
+      if ((p.patch.originalCost ?? p.existing!.originalCost) !== p.existing!.originalCost || (p.patch.otherCost ?? p.existing!.otherCost) !== p.existing!.otherCost) (p.existing!.kind === "bundle" ? boxCostChanged : costChanged).add(p.existing!.id);
     }
     // 2. Box contents (replace the list when given).
     for (const p of plans.filter((x) => (x.action === "create" || x.action === "update") && x.patch.contents)) {
@@ -360,7 +370,7 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
       await setStock(tx, idByUrl.get(p.url)!, p.patch.stock ?? null, opts.userId, "Stock count set from Excel");
     }
     // 4. Your cost = PoP + POC for changed items; boxes whose contents, own POC or item costs changed are worked out again.
-    await refreshBoxCosts(tx, { itemIds: [...costChanged], boxIds: [...contentsChanged, ...costChanged] });
+    await refreshBoxCosts(tx, { itemIds: [...costChanged], boxIds: [...contentsChanged, ...boxCostChanged] });
   });
   return { ...result, applied: true };
 }

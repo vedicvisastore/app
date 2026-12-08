@@ -2,6 +2,9 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type { DB } from "@/db/connect";
 import { bundleItems, products } from "@/db/schema";
 
+/** Highest PoP or POC accepted: ₹1 crore, in paise. */
+export const MAX_COST = 1_00_00_000_00;
+
 /**
  * "Your cost" = original price (PoP) + other costs (POC). This is the only place `products.cost` is written.
  * Items: cost = PoP + POC. Boxes: PoP = sum of their contents' costs × qty, cost = that + the box's own POC.

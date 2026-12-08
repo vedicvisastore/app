@@ -237,7 +237,7 @@ function Bundles() {
                     <div className="space-y-5 bg-sky/20 px-4 pt-2 pb-5">
                       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                         {[
-                          ["Your cost", inr(costOf(b)), `${inr(b.componentCost)} contents + ${inr(b.otherCost)} other`],
+                          ["Your cost", inr(costOf(b)), `${inr(b.componentCost)} contents (PoP) + ${inr(b.otherCost)} other (POC)`],
                           ["Worth if bought separately", inr(b.componentValue), "Items + packing, not delivery"],
                           ["Price", inr(b.price), b.mrp ? `MRP ${inr(b.mrp)}` : "No MRP"],
                           ["Can pack now", String(b.available ?? "No limit"), "From current stock"],
@@ -338,7 +338,7 @@ function Bundles() {
                   );
                 })}
                 <tr className="border-t-2 border-line bg-sky/40 font-bold">
-                  <td className="sticky left-0 bg-sky px-3 py-2">Box cost (contents + other)</td><td />
+                  <td className="sticky left-0 bg-sky px-3 py-2">Box Cost (Contents + Other)</td><td />
                   {list.map((b) => <td key={b.id} className="px-1 py-2 text-center text-xs tabular-nums">{Math.round(costOf(b) / 100)}</td>)}<td />
                 </tr>
                 <tr className="bg-sky/40 font-bold">

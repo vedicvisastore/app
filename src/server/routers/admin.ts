@@ -49,7 +49,7 @@ import { FAQ_A_MAX, FAQ_LIMIT, FAQ_Q_MAX } from "@/lib/rich-text";
 import { processStockAlerts } from "../stock-alerts";
 import { parseVideo, VIDEO_LIMIT } from "@/lib/video-embed";
 import { boxWorth } from "@/lib/box-worth";
-import { refreshBoxCosts } from "../box-cost";
+import { MAX_COST, refreshBoxCosts } from "../box-cost";
 
 /** After stock or visibility changes: send any back-in-stock mails now instead of waiting for the hourly run. */
 const nudgeAlerts = (db: Parameters<typeof processStockAlerts>[0]) => processStockAlerts(db).catch((e) => console.warn("stock alerts", e));
@@ -87,9 +87,9 @@ const productInput = z.object({
   price: z.number().int().min(0),
   mrp: z.number().int().min(0).nullable().optional(),
   /** PoP, original price per unit. Items only (a box's PoP comes from its contents). Omitted = unchanged. */
-  originalCost: z.number().int().min(0).optional(),
+  originalCost: z.number().int().min(0).max(MAX_COST).optional(),
   /** POC, other costs per unit. Omitted = unchanged. Your cost = PoP + POC, worked out on the server. */
-  otherCost: z.number().int().min(0).optional(),
+  otherCost: z.number().int().min(0).max(MAX_COST).optional(),
   stock: z.number().int().min(0).nullable().optional(),
   visibility: z.enum(["public", "hidden", "internal"]),
   images: z.array(z.string().max(500)).max(24).default([]),
@@ -239,6 +239,11 @@ export const adminRouter = router({
       sku = uniqueSku(data.name, new Set(taken.map((t) => t.sku.toUpperCase())));
     }
     if (data.kind === "bundle" && components.some((c) => c.productId === id)) throw new TRPCError({ code: "BAD_REQUEST", message: "A bundle can't contain itself." });
+    if (data.kind === "bundle" && components.length) {
+      // Box costs and stock are worked out one level deep, so a box can only hold single items.
+      const boxes = await ctx.db.select({ name: products.name }).from(products).where(and(inArray(products.id, components.map((c) => c.productId)), eq(products.kind, "bundle")));
+      if (boxes.length) throw new TRPCError({ code: "BAD_REQUEST", message: `A box can't contain another box (${boxes.map((b) => b.name).join(", ")}).` });
+    }
 
     const { originalCost, ...dataRest } = data;
     const values = {
@@ -281,9 +286,9 @@ export const adminRouter = router({
         stock: z.number().int().min(0).nullable().optional(),
         price: z.number().int().min(0).optional(),
         /** PoP (items only; a box's PoP comes from its contents). */
-        originalCost: z.number().int().min(0).optional(),
+        originalCost: z.number().int().min(0).max(MAX_COST).optional(),
         /** POC. */
-        otherCost: z.number().int().min(0).optional(),
+        otherCost: z.number().int().min(0).max(MAX_COST).optional(),
         visibility: z.enum(["public", "hidden", "internal"]).optional(),
         featured: z.boolean().optional(),
         comingSoon: z.boolean().optional(),
@@ -296,10 +301,12 @@ export const adminRouter = router({
         const [p] = await ctx.db.select({ kind: products.kind }).from(products).where(eq(products.id, id)).limit(1);
         if (p?.kind === "single") Object.assign(patch, { originalCost });
       }
-      if (Object.keys(patch).length) await ctx.db.update(products).set({ ...patch, updatedAt: new Date() }).where(eq(products.id, id));
-      if (stock !== undefined) await setStock(ctx.db, id, stock, ctx.user.id, "Stock count corrected from the products table");
-      // Your cost = PoP + POC: worked out again for this product and every box that holds it.
-      if (originalCost !== undefined || patch.otherCost !== undefined) await refreshBoxCosts(ctx.db, { itemIds: [id], boxIds: [id] });
+      await ctx.db.transaction(async (tx) => {
+        if (Object.keys(patch).length) await tx.update(products).set({ ...patch, updatedAt: new Date() }).where(eq(products.id, id));
+        if (stock !== undefined) await setStock(tx, id, stock, ctx.user.id, "Stock count corrected from the products table");
+        // Your cost = PoP + POC: worked out again for this product and every box that holds it.
+        if (originalCost !== undefined || patch.otherCost !== undefined) await refreshBoxCosts(tx, { itemIds: [id], boxIds: [id] });
+      });
       if (stock !== undefined || patch.visibility || patch.comingSoon === false) await nudgeAlerts(ctx.db);
       return { ok: true };
     }),

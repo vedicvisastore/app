@@ -328,18 +328,18 @@ export function ContentsEditor({
         {isPacking && editCosts && p && e && (
           <div className="mt-2 grid grid-cols-3 gap-3 pl-11 sm:max-w-lg">
             <label className="text-xs text-ink-soft">
-              Original price
+              Original Price (PoP)
               <MoneyInput value={e.originalCost} onChange={(v) => edit(p, { originalCost: v ?? 0 })} className="mt-1 h-9 min-h-0 py-1 text-sm" aria-label={`Original price of ${p.name}`} />
             </label>
             <label className="text-xs text-ink-soft">
-              Other costs
+              Other Costs (POC)
               <MoneyInput value={e.otherCost} onChange={(v) => edit(p, { otherCost: v ?? 0 })} className="mt-1 h-9 min-h-0 py-1 text-sm" aria-label={`Other costs of ${p.name}`} />
             </label>
             {delivery ? (
               <p className="self-end pb-2 text-xs text-ink-mute">Delivery: not in worth</p>
             ) : (
               <label className="text-xs text-ink-soft">
-                Adds to worth
+                Adds to Worth
                 <MoneyInput value={e.price} onChange={(v) => edit(p, { price: v ?? 0 })} className="mt-1 h-9 min-h-0 py-1 text-sm" aria-label={`Worth of ${p.name}`} />
               </label>
             )}
