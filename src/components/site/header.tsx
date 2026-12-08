@@ -179,7 +179,7 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
 
       <header className="vv-header sticky top-0 z-[300] border-b border-line bg-paper lg:border-b-0" data-s="header">
         {/* Top row: search · logo (centre) · account and cart */}
-        <div className="wrap grid h-16 grid-cols-[1fr_auto_1fr] items-center gap-3 sm:h-[92px] lg:h-[120px]">
+        <div className="wrap grid h-[76px] grid-cols-[1fr_auto_1fr] items-center gap-3 sm:h-[92px] lg:h-[120px]">
           <div className="flex items-center gap-1">
             <button ref={menuBtn} className={cn(iconBtn, "-ml-2 lg:hidden")} onClick={() => setMenu(true)} aria-label="Open menu" aria-expanded={menu}>
               <Menu className="size-5" />
@@ -196,7 +196,7 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
           </div>
 
           <Link href="/" className="justify-self-center" aria-label="VedicVisa home">
-            <Image src={logo} data-vv-img="brand.logo" alt="VedicVisa" width={900} height={591} priority className="h-[50px] w-auto sm:h-[74px] lg:h-[100px]" />
+            <Image src={logo} data-vv-img="brand.logo" alt="VedicVisa" width={900} height={591} priority className="h-[64px] w-auto sm:h-[74px] lg:h-[100px]" />
           </Link>
 
           <div className="flex items-center justify-end gap-1">

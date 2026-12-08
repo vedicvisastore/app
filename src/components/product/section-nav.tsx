@@ -51,14 +51,14 @@ export function ProductSectionNav({ items, label }: { items: SectionLink[]; labe
     const el = document.getElementById(id);
     if (!el) return;
     e.preventDefault();
-    const bars = (document.querySelector(".vv-header")?.getBoundingClientRect().height ?? 64) + 60;
+    const bars = (document.querySelector(".vv-header")?.getBoundingClientRect().height ?? 76) + 60;
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - bars, behavior: reduce ? "instant" : "smooth" });
     history.replaceState(null, "", `#${id}`);
   };
 
   return (
-    <nav className="sticky top-16 z-[200] mt-6 border-y border-line bg-paper/95 backdrop-blur-md lg:hidden" aria-label={label} data-s="product.sections">
+    <nav className="sticky top-[76px] sm:top-[92px] z-[200] mt-6 border-y border-line bg-paper/95 backdrop-blur-md lg:hidden" aria-label={label} data-s="product.sections">
       <ul ref={row} className="no-scrollbar relative flex gap-2 overflow-x-auto scroll-px-[var(--gutter)] px-[var(--gutter)] py-2">
         {links.map((l) => (
           <li key={l.id} className="shrink-0">

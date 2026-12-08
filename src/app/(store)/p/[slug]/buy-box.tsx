@@ -32,7 +32,7 @@ export function BuyBox({ productId, available, name, upcoming, instagram, price,
     // Only "scrolled past" counts (buttons gone up under the header); buttons still below the fold keep the tab bar.
     // A scroll listener, not an IntersectionObserver: a fast jump from below the fold to above it crosses no threshold.
     let raf = 0;
-    const check = () => setOffscreen(el.getBoundingClientRect().bottom < 64);
+    const check = () => setOffscreen(el.getBoundingClientRect().bottom < (document.querySelector(".vv-header")?.getBoundingClientRect().height ?? 76));
     const onScroll = () => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(check);
