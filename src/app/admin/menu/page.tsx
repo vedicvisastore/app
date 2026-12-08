@@ -72,9 +72,25 @@ function Editor({ all, savedCats, savedMenu, data, pages }: { all: Cat[]; savedC
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    // In-app links (sidebar etc.) don't fire beforeunload: ask before leaving through them too.
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!a || a.target === "_blank" || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      if (new URL(a.href, location.href).origin !== location.origin) return;
+      if (!window.confirm("Leave this page? Your menu changes are not saved yet.")) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      document.removeEventListener("click", onClick, true);
+    };
   }, [dirty]);
+  // Discard remounts step 1 so an open rename or link form closes too.
+  const [round, setRound] = useState(0);
 
   const saveMenu = useMutation(trpc.adminMenu.saveMainMenu.mutationOptions());
   const saveCats = useMutation(trpc.admin.saveMenu.mutationOptions());
@@ -117,12 +133,12 @@ function Editor({ all, savedCats, savedMenu, data, pages }: { all: Cat[]; savedC
       <Card className="mb-5 p-4 sm:p-5 lg:sticky lg:top-2 lg:z-20 lg:shadow-float">
         <div className="mb-3 flex items-center justify-between gap-3">
           <h2 className="font-sans text-base font-semibold">What Shoppers Will See</h2>
-          {menuDirty && <Tag tone="amber">Not saved yet</Tag>}
+          {menuDirty && <Tag tone="amber">Not Saved Yet</Tag>}
         </div>
         <MenuPreview rows={menu} data={data} />
       </Card>
 
-      <MainMenu rows={menu} setRows={setMenu} data={data} pages={pages} say={say} />
+      <MainMenu key={round} rows={menu} setRows={setMenu} data={data} pages={pages} say={say} />
 
       <Categories all={all} cats={cats} setCats={setCats} auto={JSON.stringify(cats) === JSON.stringify(startCats(all, []))} say={say} />
 
@@ -146,6 +162,7 @@ function Editor({ all, savedCats, savedMenu, data, pages }: { all: Cat[]; savedC
               onClick={() => {
                 setMenu(JSON.parse(menuBase));
                 setCats(JSON.parse(catsBase));
+                setRound((n) => n + 1);
                 say("Changes discarded");
               }}
             >
@@ -376,7 +393,7 @@ function SortableList<T extends { id: string }>({
   render: (r: T, i: number, handle: React.ReactNode) => React.ReactNode;
   editing?: string | null;
 }) {
-  const { drag, over, rowProps } = useDragSort((from, to) => onMove(from, to));
+  const { drag, over, rowProps, gripProps } = useDragSort((from, to) => onMove(from, to));
   return (
     <ol className="divide-y divide-line rounded-xl border border-line" aria-label={which === "help" ? "Links inside Help" : "Menu items in the bar"}>
       {items.map((r, i) => (
@@ -386,7 +403,7 @@ function SortableList<T extends { id: string }>({
           {...rowProps(i, editing !== r.id)}
           className={cn("relative bg-paper first:rounded-t-xl last:rounded-b-xl", drag === i && "opacity-40", over === i && drag !== i && "outline-2 -outline-offset-2 outline-royal")}
         >
-          {render(r, i, <Grip />)}
+          {render(r, i, <Grip {...gripProps(i)} />)}
         </li>
       ))}
     </ol>

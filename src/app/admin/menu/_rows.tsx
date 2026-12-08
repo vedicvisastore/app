@@ -15,20 +15,35 @@ export function move<T>(xs: T[], from: number, to: number) {
   return next;
 }
 
-/** Dragging rows inside one list. Rows that are being edited can't be dragged (so text in inputs can be selected). */
+const DRAG_TYPE = "application/x-vv-menu-row";
+
+/**
+ * Dragging rows inside one list. Only the grip starts a drag (pressing it arms its row), so text and buttons in
+ * the row behave normally; rows being edited can't be dragged.
+ */
 export function useDragSort(onMove: (from: number, to: number) => void) {
   const [drag, setDrag] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
+  const [armed, setArmed] = useState<number | null>(null);
   const end = () => {
     setDrag(null);
     setOver(null);
+    setArmed(null);
   };
+  const gripProps = (i: number) => ({
+    onPointerDown: () => {
+      setArmed(i);
+      // A plain click on the grip (no drag) disarms again; a real drag ends in onDragEnd instead.
+      window.addEventListener("pointerup", () => setArmed((a) => (a === i ? null : a)), { once: true });
+    },
+  });
   const rowProps = (i: number, enabled = true) => ({
-    draggable: enabled,
+    draggable: enabled && armed === i,
     onDragStart: (e: React.DragEvent) => {
+      if (armed !== i) return e.preventDefault();
       setDrag(i);
       e.dataTransfer.effectAllowed = "move";
-      e.dataTransfer.setData("text/plain", String(i));
+      e.dataTransfer.setData(DRAG_TYPE, String(i));
     },
     onDragEnter: () => drag != null && setOver(i),
     onDragOver: (e: React.DragEvent) => {
@@ -43,7 +58,7 @@ export function useDragSort(onMove: (from: number, to: number) => void) {
       end();
     },
   });
-  return { drag, over, rowProps };
+  return { drag, over, rowProps, gripProps };
 }
 
 const btnBase = "grid size-11 shrink-0 place-items-center rounded-lg transition-colors hover:bg-sky focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-royal disabled:pointer-events-none disabled:opacity-25";
@@ -66,7 +81,6 @@ export function EyeButton({ shown, name, onChange }: { shown: boolean; name: str
   return (
     <button
       type="button"
-      aria-pressed={!shown}
       aria-label={shown ? `Hide ${name}` : `Show ${name}`}
       title={shown ? "Shown: click to hide" : "Hidden: click to show"}
       onClick={() => onChange(!shown)}
@@ -77,9 +91,9 @@ export function EyeButton({ shown, name, onChange }: { shown: boolean; name: str
   );
 }
 
-export function Grip() {
+export function Grip({ onPointerDown }: { onPointerDown?: () => void }) {
   return (
-    <span className="hidden w-6 shrink-0 cursor-grab justify-center text-ink-mute active:cursor-grabbing sm:flex" title="Drag to move" aria-hidden>
+    <span onPointerDown={onPointerDown} className="hidden w-6 shrink-0 cursor-grab justify-center self-stretch items-center text-ink-mute active:cursor-grabbing sm:flex" title="Drag to move" aria-hidden>
       <GripVertical className="size-4" />
     </span>
   );
@@ -251,14 +265,14 @@ export function LinkForm({ initial, pages, onSave, onCancel, onRemove }: { initi
         </div>
         <fieldset>
           <legend className="label">Place</legend>
-          <div className="inline-flex rounded-lg border border-line bg-paper p-1" role="radiogroup">
+          <div className="inline-flex rounded-lg border border-line bg-paper p-1">
             {(
               [
                 ["top", "In the Bar"],
                 ["help", "Inside Help"],
               ] as const
             ).map(([v, t]) => (
-              <button key={v} type="button" role="radio" aria-checked={place === v} onClick={() => setPlace(v)} className={cn("h-9 rounded-md px-3 text-sm font-semibold transition-colors", place === v ? "bg-ink text-paper" : "text-ink-soft hover:text-ink")}>
+              <button key={v} type="button" aria-pressed={place === v} onClick={() => setPlace(v)} className={cn("h-9 rounded-md px-3 text-sm font-semibold transition-colors", place === v ? "bg-ink text-paper" : "text-ink-soft hover:text-ink")}>
                 {t}
               </button>
             ))}
