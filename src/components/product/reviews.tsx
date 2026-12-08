@@ -1,19 +1,23 @@
 "use client";
 /**
- * Product page "Ratings and Reviews". Summary + first page come from the server (in the HTML); "Show More" pages in.
- * Logged-in buyers write or edit their own review in a sheet (bottom sheet on phones). Plain text only.
+ * Product page reviews ("What Devotees Say"). Sits right after What's Inside / videos, before the story: once a shopper
+ * knows what it is and what's inside, the next question is "is it good?".
+ * Summary + first page come from the server (in the HTML); "Show More" pages in. Reviews are quote cards: phones swipe
+ * them sideways (keeps the page short), wider screens show 2 or 3 across. No counts, no star breakdown, no source or
+ * "Verified Buyer" tags (owner). Logged-in buyers write or edit their own review in a sheet (bottom sheet on phones).
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BadgeCheck, MessageCircle, Pin, Star, X } from "lucide-react";
+import { ArrowRight, PenLine, Pin, Star, X } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { fmt } from "@/content/defaults";
-import { REVIEW_BODY_MAX, REVIEW_BODY_MIN, REVIEW_TITLE_MAX, ratingText, type ReviewSource } from "@/lib/reviews";
+import { REVIEW_BODY_MAX, REVIEW_BODY_MIN, REVIEW_TITLE_MAX, ratingText } from "@/lib/reviews";
 import { useTRPC } from "@/lib/trpc/client";
 import { cn } from "@/lib/utils";
 import type { ProductReviewData, PublicReview } from "@/server/reviews";
 import { useContent } from "../site/content-context";
-import { Button, ButtonLink, Container, Spinner } from "../ui";
+import { Button, Container, Spinner } from "../ui";
 import { Stars } from "./stars";
 
 type Copy = ReturnType<typeof useContent>["reviews"];
@@ -21,6 +25,10 @@ type Copy = ReturnType<typeof useContent>["reviews"];
 const starsText = (n: number, copy: Copy) => (n === 1 ? copy.oneStar : fmt(copy.manyStars, { count: n }));
 
 const dateFmt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+
+/** Quiet text action (write, edit, log in): never a big pill, the reviews are the point. */
+const actionCls =
+  "inline-flex min-h-11 items-center gap-2 text-[0.9375rem] font-bold text-royal underline decoration-royal/30 underline-offset-4 transition-colors hover:decoration-royal";
 
 export function ProductReviews({ productId, slug, initial }: { productId: number; slug: string; initial: ProductReviewData }) {
   const copy = useContent().reviews;
@@ -43,42 +51,92 @@ export function ProductReviews({ productId, slug, initial }: { productId: number
   };
 
   const write = <WriteArea productId={productId} slug={slug} copy={copy} />;
+  const kicker = copy.kicker?.trim();
 
+  // No reviews yet: one slim line with the write action, not a big empty section.
+  if (initial.count === 0)
+    return (
+      <section id="reviews" aria-labelledby="reviews-title" className="scroll-mt-28 pt-[var(--section-gap-s)]" data-s="product.reviews">
+        <Container>
+          <div className="flex flex-col gap-2 border-y border-line py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+            <div className="min-w-0">
+              <h2 id="reviews-title" className="font-sans text-base font-bold tracking-normal">
+                {copy.firstTitle}
+              </h2>
+              <p className="text-sm text-ink-soft">{copy.none}</p>
+            </div>
+            <div className="shrink-0">{write}</div>
+          </div>
+        </Container>
+      </section>
+    );
+
+  const rating = ratingText(initial.average);
   return (
     <section id="reviews" aria-labelledby="reviews-title" className="scroll-mt-28 pt-[var(--section-gap)]" data-s="product.reviews">
-      <Container>
-        {initial.count === 0 ? (
-          <div className="flex flex-col gap-4 rounded-[var(--radius-card)] border border-line p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
-            <div>
-              <h2 id="reviews-title" className="text-[length:var(--text-display-xs,1.75rem)]">
+      {/* Phones: heading, cards, then the write action (proof first). sm and up: the action sits top right. */}
+      <Container className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-8">
+        <header className="min-w-0 sm:self-end">
+          <div>
+            {kicker && (
+              <p className="deva text-lg text-gulal" lang="hi">
+                {kicker}
+              </p>
+            )}
+            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+              <h2 id="reviews-title" className="text-[length:clamp(1.6rem,1.3rem_+_1.2vw,2.25rem)]">
                 {copy.title}
               </h2>
-              <p className="mt-1 text-ink-soft">{copy.none}</p>
+              <p className="inline-flex items-center gap-2">
+                <Stars value={initial.average} size="size-[1.05rem]" />
+                <span className="font-display text-xl leading-none text-ink" aria-hidden>
+                  {rating}
+                </span>
+                <span className="sr-only">{fmt(copy.ratedSr, { rating })}</span>
+              </p>
             </div>
-            <div className="shrink-0 sm:max-w-xs">{write}</div>
           </div>
-        ) : (
-          <div className="grid gap-8 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)] lg:gap-14">
-            <div className="lg:sticky lg:top-28 lg:self-start">
-              <h2 id="reviews-title">{copy.title}</h2>
-              <div className="mt-4 flex items-center gap-4">
-                <p className="font-display text-5xl leading-none text-ink">{ratingText(initial.average)}</p>
-                <Stars value={initial.average} size="size-6" />
-              </div>
-              <div className="mt-5">{write}</div>
-            </div>
-            <div>
-              <ul className="divide-y divide-line border-y border-line lg:border-t-0">
-                {items.map((r) => (
-                  <ReviewItem key={r.id} r={r} copy={copy} />
-                ))}
-              </ul>
-              {hasMore && (
-                <Button variant="outline" size="sm" className="mt-5 min-h-11" onClick={loadMore} disabled={loading}>
-                  {loading ? <Spinner /> : copy.showMore}
-                </Button>
-              )}
-            </div>
+        </header>
+        <div className="order-last mt-3 sm:order-none sm:mt-0 sm:self-end sm:text-right">{write}</div>
+
+        <ul
+          aria-label={copy.swipeLabel}
+          className={cn(
+            // Phones: one row that swipes sideways, the next card peeking in. sm and up: a plain grid.
+            "no-scrollbar -mx-[var(--gutter)] mt-5 flex sm:col-span-2 snap-x snap-mandatory scroll-px-[var(--gutter)] gap-3 overflow-x-auto px-[var(--gutter)] pt-1 pb-3",
+            "sm:mx-0 sm:grid sm:snap-none sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3 lg:gap-5",
+          )}
+        >
+          {items.map((r) => (
+            <ReviewCard key={r.id} r={r} copy={copy} only={items.length === 1 && !hasMore} />
+          ))}
+          {hasMore && (
+            <li className="flex w-[44%] shrink-0 snap-start sm:hidden">
+              <button
+                type="button"
+                onClick={loadMore}
+                disabled={loading}
+                className="flex w-full flex-col items-center justify-center gap-3 rounded-[var(--radius-card)] border border-dashed border-line p-4 text-center text-sm font-bold text-royal"
+              >
+                {loading ? (
+                  <Spinner />
+                ) : (
+                  <>
+                    <span className="grid size-11 place-items-center rounded-full bg-paper-2">
+                      <ArrowRight className="size-5" aria-hidden />
+                    </span>
+                    {copy.showMore}
+                  </>
+                )}
+              </button>
+            </li>
+          )}
+        </ul>
+        {hasMore && (
+          <div className="mt-6 hidden justify-center sm:col-span-2 sm:flex">
+            <Button variant="outline" size="sm" className="min-h-11" onClick={loadMore} disabled={loading}>
+              {loading ? <Spinner /> : copy.showMore}
+            </Button>
           </div>
         )}
       </Container>
@@ -86,16 +144,11 @@ export function ProductReviews({ productId, slug, initial }: { productId: number
   );
 }
 
-function sourceTag(source: ReviewSource, verified: boolean, copy: Copy) {
-  // Owner: shoppers see only "Verified Buyer"; where other feedback came from (WhatsApp, call…) stays in admin.
-  return source === "shopper" && verified ? { text: copy.verified, verified: true } : null;
-}
-
-function ReviewItem({ r, copy }: { r: PublicReview; copy: Copy }) {
+function ReviewCard({ r, copy, only }: { r: PublicReview; copy: Copy; only: boolean }) {
   const readMore = useContent().product;
-  // Folded to 5 lines; "Read More" only when the text really runs past them (measured, so wide screens don't get it needlessly).
+  // Folded to 4 lines; "Read More" only when the text really runs past them (measured).
   const text = useRef<HTMLParagraphElement>(null);
-  const [long, setLong] = useState(r.body.length > 360);
+  const [long, setLong] = useState(r.body.length > 220);
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const el = text.current;
@@ -106,47 +159,49 @@ function ReviewItem({ r, copy }: { r: PublicReview; copy: Copy }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, [open]);
-  const tag = sourceTag(r.source, r.verified, copy);
+  const initial = r.name.trim().charAt(0).toUpperCase() || "?";
   return (
-    <li className="py-5">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Stars value={r.rating} />
-        <span className="sr-only">{fmt(copy.outOfFive, { rating: r.rating })}</span>
-        {r.pinned && (
-          <span className="inline-flex items-center gap-1 text-xs font-bold tracking-[0.06em] text-gold-ink uppercase">
-            <Pin className="size-3" aria-hidden />
-            {copy.pinned}
-          </span>
-        )}
-      </div>
-      {r.title && <h3 className="mt-2 font-sans text-base leading-snug font-bold">{r.title}</h3>}
-      <p ref={text} className={cn("mt-1.5 leading-relaxed whitespace-pre-line text-ink", !open && "line-clamp-5")}>
-        {r.body}
-      </p>
-      {(long || open) && (
-        <button type="button" className="mt-1 min-h-11 text-sm font-bold text-royal" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-          {open ? readMore.readLess : readMore.readMore}
-        </button>
-      )}
-      <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-mute">
-        <span className="font-bold text-ink-soft">{r.name}</span>
-        <span aria-hidden>·</span>
-        <time dateTime={r.date}>{dateFmt.format(new Date(r.date))}</time>
-        {tag && (
-          <>
-            <span aria-hidden>·</span>
-            <span className={cn("inline-flex items-center gap-1", tag.verified ? "font-bold text-mor" : "text-ink-soft")}>
-              {tag.verified ? <BadgeCheck className="size-4" aria-hidden /> : <MessageCircle className="size-3.5" aria-hidden />}
-              {tag.text}
+    <li className={cn("flex shrink-0 snap-start sm:w-auto", only ? "w-full" : "w-[84%]")}>
+      <article className="relative flex w-full flex-col rounded-[var(--radius-card)] border border-line bg-paper-2/60 p-5 sm:p-6">
+        <span aria-hidden className="pointer-events-none absolute top-3 right-5 font-display text-6xl leading-none text-gold/35 select-none">
+          “
+        </span>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pr-10">
+          <Stars value={r.rating} />
+          <span className="sr-only">{fmt(copy.outOfFive, { rating: r.rating })}</span>
+          {r.pinned && (
+            <span className="inline-flex items-center gap-1 text-xs font-bold tracking-[0.06em] text-gold-ink uppercase">
+              <Pin className="size-3" aria-hidden />
+              {copy.pinned}
             </span>
-          </>
+          )}
+        </div>
+        {r.title && <h3 className="mt-3 max-w-none font-sans text-base leading-snug font-bold tracking-normal">{r.title}</h3>}
+        <p ref={text} className={cn("leading-relaxed whitespace-pre-line text-ink", r.title ? "mt-1.5" : "mt-3", !open && "line-clamp-4")}>
+          {r.body}
+        </p>
+        {(long || open) && (
+          <button type="button" className="-mb-2 self-start py-2 text-sm font-bold text-royal" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+            {open ? readMore.readLess : readMore.readMore}
+          </button>
         )}
-      </p>
+        <footer className="mt-auto flex items-center gap-3 pt-5">
+          <span aria-hidden className="arch grid h-11 w-9 shrink-0 place-items-center bg-shyam pt-2 font-display text-base text-white">
+            {initial}
+          </span>
+          <span className="min-w-0 text-sm leading-tight">
+            <span className="block truncate font-bold text-ink">{r.name}</span>
+            <time dateTime={r.date} className="text-ink-mute">
+              {dateFmt.format(new Date(r.date))}
+            </time>
+          </span>
+        </footer>
+      </article>
     </li>
   );
 }
 
-/** The write / edit / log in / only-buyers part under the summary. */
+/** The write / edit / log in / only-buyers action in the section header, plus the note on the shopper's own review. */
 function WriteArea({ productId, slug, copy }: { productId: number; slug: string; copy: Copy }) {
   const trpc = useTRPC();
   const me = useQuery(trpc.auth.me.queryOptions());
@@ -157,25 +212,24 @@ function WriteArea({ productId, slug, copy }: { productId: number; slug: string;
   if (me.isPending) return <div className="h-11" aria-hidden />;
   if (!me.data)
     return (
-      <div className="space-y-2">
-        <ButtonLink href={`/login?next=${encodeURIComponent(`/p/${slug}#reviews`)}`} variant="outline" size="sm" className="min-h-11 w-full sm:w-auto">
-          {copy.loginToWrite}
-        </ButtonLink>
-        <p className="text-sm text-ink-mute">{copy.onlyBuyers}</p>
-      </div>
+      <Link href={`/login?next=${encodeURIComponent(`/p/${slug}#reviews`)}`} className={actionCls}>
+        <PenLine className="size-4" aria-hidden />
+        {copy.loginToWrite}
+      </Link>
     );
   if (mine.isPending) return <div className="h-11" aria-hidden />;
   const m = mine.data;
-  if (!m?.canReview) return <p className="text-sm text-ink-mute">{copy.onlyBuyers}</p>;
+  if (!m?.canReview) return <p className="max-w-xs text-sm text-ink-mute">{copy.onlyBuyers}</p>;
 
   const note = sent ? (sent === "approved" ? copy.thanksLive : copy.thanksPending) : m.review?.status === "pending" ? copy.yoursPending : m.review?.status === "hidden" ? copy.yoursHidden : null;
   return (
-    <div className="space-y-2">
-      <Button variant={m.review ? "outline" : "primary"} size="sm" className="min-h-11 w-full sm:w-auto" onClick={() => setEditing(true)}>
+    <div>
+      <button type="button" className={actionCls} onClick={() => setEditing(true)}>
+        <PenLine className="size-4" aria-hidden />
         {m.review ? copy.edit : copy.write}
-      </Button>
+      </button>
       {note && (
-        <p className="text-sm text-ink-soft" role="status">
+        <p className="max-w-xs text-sm text-ink-soft sm:ml-auto" role="status">
           {note}
         </p>
       )}

@@ -2,9 +2,9 @@
  * Product reviews: shared rules (store, admin, server).
  *
  * Only REAL reviews are ever shown to shoppers (Consumer Protection Act / CCPA guidance, BIS IS 19000:2022):
- * - "shopper": written on the store by a logged-in account; "Verified Buyer" when that account bought the product.
- * - whatsapp / instagram / in_person / phone / other: real feedback the owner received elsewhere, typed in by admin,
- *   shown as "Shared via …" (never as Verified Buyer).
+ * - "shopper": written on the store by a logged-in account; `verified` when that account bought the product.
+ * - whatsapp / instagram / in_person / phone / other: real feedback the owner received elsewhere, typed in by admin.
+ * Shoppers see no source or "Verified Buyer" tags (owner, 2026-12-08): both stay in admin only.
  * - "demo": layout testing only. NEVER shown in the store (every store query excludes it).
  */
 
@@ -46,7 +46,7 @@ export const REVIEW_BODY_MAX = 1500;
 export const REVIEW_TITLE_MAX = 80;
 export const REVIEW_NAME_MAX = 40;
 export const MAX_PINNED = 3;
-export const REVIEWS_PAGE = 4;
+export const REVIEWS_PAGE = 3;
 
 /** "Manthan Sharma" → "Manthan S." (first name + initial; nothing else about the reviewer is shown). */
 export function reviewerName(raw: string | null | undefined, fallback = "Shopper") {

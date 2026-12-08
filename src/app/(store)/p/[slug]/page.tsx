@@ -152,8 +152,8 @@ export default async function ProductPage({ params }: { params: Params }) {
           ...(p.description ? [{ id: "details", label: content.nav.jumpDetails }] : []),
           ...(p.components.length ? [{ id: "contents", label: content.nav.jumpInside }] : []),
           ...(p.videos.length ? [{ id: "videos", label: content.nav.jumpVideos }] : []),
+          ...(reviews.count > 0 ? [{ id: "reviews", label: content.nav.jumpReviews }] : []),
           ...(p.story?.trim() ? [{ id: "product-story-title", label: content.nav.jumpStory }] : []),
-          { id: "reviews", label: content.nav.jumpReviews },
           ...(p.faqs.length ? [{ id: "faqs", label: content.nav.jumpQuestions }] : []),
           ...(related.length ? [{ id: "related", label: content.nav.jumpRelated }] : []),
         ]}
@@ -192,9 +192,10 @@ export default async function ProductPage({ params }: { params: Params }) {
         </section>
       )}
 
-      {p.story?.trim() && <ProductStory text={p.story} title={fmt(c.storyTitle, { name: p.name })} kicker={c.storyKicker} />}
-
+      {/* "Is it good?" comes right after "what's inside", before the longer story. */}
       <ProductReviews productId={p.id} slug={p.slug} initial={reviews} />
+
+      {p.story?.trim() && <ProductStory text={p.story} title={fmt(c.storyTitle, { name: p.name })} kicker={c.storyKicker} />}
 
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(p, reviews) }} />
 

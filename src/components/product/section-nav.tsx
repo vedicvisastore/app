@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 export type SectionLink = { id: string; label: string };
 
 /**
- * Phones only: a row of jump chips (Details, What's Inside, Story, Reviews, Questions…) that sticks under the
+ * Phones only: a row of jump chips (Details, What's Inside, Reviews, Story, Questions…) that sticks under the
  * header once the buy area has scrolled away, so a long product page is easy to move around in.
  * The chip of the section you are reading is filled. Sections missing from the page are left out.
  */
