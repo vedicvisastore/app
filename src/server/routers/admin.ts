@@ -86,7 +86,10 @@ const productInput = z.object({
   faqs: z.array(z.object({ q: z.string().trim().min(1).max(FAQ_Q_MAX), a: z.string().trim().min(1).max(FAQ_A_MAX) })).max(FAQ_LIMIT).optional(),
   price: z.number().int().min(0),
   mrp: z.number().int().min(0).nullable().optional(),
-  cost: z.number().int().min(0).default(0),
+  /** PoP, original price per unit. Items only (a box's PoP comes from its contents). Omitted = unchanged. */
+  originalCost: z.number().int().min(0).optional(),
+  /** POC, other costs per unit. Omitted = unchanged. Your cost = PoP + POC, worked out on the server. */
+  otherCost: z.number().int().min(0).optional(),
   stock: z.number().int().min(0).nullable().optional(),
   visibility: z.enum(["public", "hidden", "internal"]),
   images: z.array(z.string().max(500)).max(24).default([]),
@@ -237,8 +240,11 @@ export const adminRouter = router({
     }
     if (data.kind === "bundle" && components.some((c) => c.productId === id)) throw new TRPCError({ code: "BAD_REQUEST", message: "A bundle can't contain itself." });
 
+    const { originalCost, ...dataRest } = data;
     const values = {
-      ...data,
+      ...dataRest,
+      // A box's original price is worked out from its contents (refreshBoxCosts), never taken from the form.
+      ...(data.kind === "single" && originalCost !== undefined ? { originalCost } : {}),
       adminName: data.adminName?.trim() && data.adminName.trim() !== data.name.trim() ? data.adminName.trim() : null,
       sku,
       slug: await uniqueSlug(ctx.db, slugify(data.slug || data.name), id),
@@ -259,7 +265,7 @@ export const adminRouter = router({
         for (const c of components) merged.set(c.productId, (merged.get(c.productId) ?? 0) + c.qty);
         await tx.insert(bundleItems).values([...merged].map(([productId, qty]) => ({ bundleId: pid!, productId, qty })));
       }
-      // Box cost always follows its contents (worked out here, not trusted from the form); boxes holding this item too.
+      // Your cost = PoP + POC, worked out here (never trusted from the form); a box's PoP follows its contents; boxes holding this item too.
       await refreshBoxCosts(tx, data.kind === "bundle" ? { boxIds: [pid!] } : { itemIds: [pid!] });
       return { id: pid! };
     });
@@ -274,7 +280,10 @@ export const adminRouter = router({
         boost: z.number().int().min(-1000).max(1000).optional(),
         stock: z.number().int().min(0).nullable().optional(),
         price: z.number().int().min(0).optional(),
-        cost: z.number().int().min(0).optional(),
+        /** PoP (items only; a box's PoP comes from its contents). */
+        originalCost: z.number().int().min(0).optional(),
+        /** POC. */
+        otherCost: z.number().int().min(0).optional(),
         visibility: z.enum(["public", "hidden", "internal"]).optional(),
         featured: z.boolean().optional(),
         comingSoon: z.boolean().optional(),
@@ -282,10 +291,15 @@ export const adminRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const { id, stock, ...patch } = input;
+      const { id, stock, originalCost, ...patch } = input;
+      if (originalCost !== undefined) {
+        const [p] = await ctx.db.select({ kind: products.kind }).from(products).where(eq(products.id, id)).limit(1);
+        if (p?.kind === "single") Object.assign(patch, { originalCost });
+      }
       if (Object.keys(patch).length) await ctx.db.update(products).set({ ...patch, updatedAt: new Date() }).where(eq(products.id, id));
       if (stock !== undefined) await setStock(ctx.db, id, stock, ctx.user.id, "Stock count corrected from the products table");
-      if (patch.cost !== undefined) await refreshBoxCosts(ctx.db, { itemIds: [id] });
+      // Your cost = PoP + POC: worked out again for this product and every box that holds it.
+      if (originalCost !== undefined || patch.otherCost !== undefined) await refreshBoxCosts(ctx.db, { itemIds: [id], boxIds: [id] });
       if (stock !== undefined || patch.visibility || patch.comingSoon === false) await nudgeAlerts(ctx.db);
       return { ok: true };
     }),
@@ -471,7 +485,7 @@ export const adminRouter = router({
 
   // ── Stock ledger ───────────────────────────────────────
   stockLedger: adminProcedure.input(z.object({ productId: z.number() })).query(async ({ ctx, input }) => {
-    const [p] = await ctx.db.select({ id: products.id, name: sql<string>`coalesce(${products.adminName}, ${products.name})`, sku: products.sku, stock: products.stock, cost: products.cost, kind: products.kind }).from(products).where(eq(products.id, input.productId)).limit(1);
+    const [p] = await ctx.db.select({ id: products.id, name: sql<string>`coalesce(${products.adminName}, ${products.name})`, sku: products.sku, stock: products.stock, cost: products.cost, originalCost: products.originalCost, otherCost: products.otherCost, kind: products.kind }).from(products).where(eq(products.id, input.productId)).limit(1);
     if (!p) throw new TRPCError({ code: "NOT_FOUND" });
     const rows = await ctx.db
       .select({ m: stockMovements, orderNumber: orders.number, by: users.email })
@@ -1092,6 +1106,8 @@ export const adminRouter = router({
         price: p.price,
         mrp: p.mrp,
         cost: p.cost,
+        originalCost: p.originalCost,
+        otherCost: p.otherCost,
         stock: p.stock,
         visibility: p.visibility,
         pinRank: p.pinRank,

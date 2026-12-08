@@ -9,7 +9,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type { DB } from "@/db/connect";
 import { bundleItems, categories, products, type Product, type Visibility } from "@/db/schema";
 import { shelfOf } from "@/lib/shelf";
-import { COLUMNS, VISIBILITY_LABEL, VISIBILITY_VALUE, type ColKey, type RawRow, type SheetName } from "@/lib/catalogue-sheet";
+import { COLUMNS, LEGACY_COLUMNS, VISIBILITY_LABEL, VISIBILITY_VALUE, type ColKey, type RawRow, type SheetName } from "@/lib/catalogue-sheet";
 import { faqsToText, parseFaqs, type Faq } from "@/lib/rich-text";
 import { parseVideo, VIDEO_LIMIT } from "@/lib/video-embed";
 import { refreshBoxCosts } from "./box-cost";
@@ -32,7 +32,10 @@ type Patch = Partial<{
   faqs: Faq[];
   price: number;
   mrp: number | null;
-  cost: number;
+  /** PoP and POC; Your cost (products.cost) is worked out from them by refreshBoxCosts. */
+  originalCost: number;
+  otherCost: number;
+  legacyCost: number;
   stock: number | null;
   visibility: "public" | "boxonly" | "hidden" | "internal";
   pinRank: number | null;
@@ -47,7 +50,8 @@ type Patch = Partial<{
   contents: { url: string; qty: number }[];
 }>;
 
-const LABEL = Object.fromEntries(COLUMNS.map((c) => [c.key, c.header])) as Record<ColKey, string>;
+const ALL_COLUMNS = [...COLUMNS, ...LEGACY_COLUMNS];
+const LABEL = Object.fromEntries(ALL_COLUMNS.map((c) => [c.key, c.header])) as Record<ColKey, string>;
 const IST = 5.5 * 3600_000;
 
 type Bad = { error: string };
@@ -144,7 +148,7 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
     const take = (key: ColKey, fn: (v: string) => unknown) => {
       const raw = c[key];
       if (raw === undefined || raw.trim() === "") return;
-      const col = COLUMNS.find((x) => x.key === key)!;
+      const col = ALL_COLUMNS.find((x) => x.key === key)!;
       if (col.readOnly?.includes(r.sheet)) return;
       if (isDash(raw)) {
         if (col.clearable) (patch as Record<string, unknown>)[key] = key === "faqs" || key === "videos" ? [] : null;
@@ -168,7 +172,18 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
     });
     take("price", money);
     take("mrp", money);
-    take("cost", money);
+    take("originalCost", money);
+    take("otherCost", money);
+    take("legacyCost", money);
+    // Old files have one "Cost" column = the whole cost: keep Your Cost as the file says (PoP = Cost − POC).
+    if (patch.legacyCost !== undefined) {
+      if (patch.originalCost === undefined) {
+        const poc = patch.otherCost ?? existing?.otherCost ?? 0;
+        if (patch.legacyCost < poc) errors.push(`Cost: ${inr(patch.legacyCost)} is less than Other Costs (${inr(poc)}). Use the Original Price and Other Costs columns`);
+        else patch.originalCost = patch.legacyCost - poc;
+      }
+      delete patch.legacyCost;
+    }
     take("stock", (v) => int(v, 0, 1_000_000));
     take("visibility", (v) => VISIBILITY_VALUE[v.toLowerCase()] ?? bad(`“${v}” should be In store, Only in boxes, Hidden or Packing`));
     take("pinRank", (v) => int(v, 1, 999));
@@ -243,7 +258,8 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
     if (patch.faqs !== undefined) cmp("FAQs", faqsToText(p?.faqs), faqsToText(patch.faqs));
     if (patch.price !== undefined) cmp("Price", p ? inr(p.price) : "", inr(patch.price));
     if (patch.mrp !== undefined) cmp("MRP", p?.mrp != null ? inr(p.mrp) : "", patch.mrp != null ? inr(patch.mrp) : "");
-    if (patch.cost !== undefined) cmp("Cost", p ? inr(p.cost) : "", inr(patch.cost));
+    if (patch.originalCost !== undefined) cmp("Original Price (PoP)", p ? inr(p.originalCost) : "", inr(patch.originalCost));
+    if (patch.otherCost !== undefined) cmp("Other Costs (POC)", p ? inr(p.otherCost) : "", inr(patch.otherCost));
     if (patch.stock !== undefined) cmp("Stock", p?.stock != null ? String(p.stock) : p ? "not tracked" : "", patch.stock != null ? String(patch.stock) : "not tracked");
     if (patch.visibility !== undefined) cmp("Visibility", p ? VISIBILITY_LABEL[shelfOf(p)] : "", VISIBILITY_LABEL[shelfOf({ visibility: patch.visibility as Visibility, boxOnly: !!patch.boxOnly })]);
     if (patch.pinRank !== undefined) cmp("Pin position", p?.pinRank != null ? String(p.pinRank) : "", patch.pinRank != null ? String(patch.pinRank) : "");
@@ -303,7 +319,8 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
       if (patch.faqs !== undefined) f.faqs = patch.faqs;
       if (patch.price !== undefined) f.price = patch.price;
       if (patch.mrp !== undefined) f.mrp = patch.mrp;
-      if (patch.cost !== undefined) f.cost = patch.cost;
+      if (patch.originalCost !== undefined) f.originalCost = patch.originalCost;
+      if (patch.otherCost !== undefined) f.otherCost = patch.otherCost;
       if (patch.visibility !== undefined) f.visibility = patch.visibility as Visibility;
       if (patch.pinRank !== undefined) f.pinRank = patch.pinRank;
       if (patch.boost !== undefined) f.boost = patch.boost;
@@ -324,12 +341,12 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
         .values({ ...f, sku: p.sku, name: p.patch.name!, price: p.patch.price!, slug: p.url, kind: p.sheet === "Boxes" ? "bundle" : "single", visibility: (p.patch.visibility as Visibility | undefined) ?? "hidden", stock: null })
         .returning({ id: products.id });
       idByUrl.set(p.url, row.id);
-      if (p.patch.cost !== undefined) costChanged.add(row.id);
+      if (p.patch.originalCost !== undefined || p.patch.otherCost !== undefined) costChanged.add(row.id);
     }
     for (const p of plans.filter((x) => x.action === "update")) {
       const f = await fields(p.patch);
       if (Object.keys(f).length) await tx.update(products).set({ ...f, updatedAt: new Date() }).where(eq(products.id, p.existing!.id));
-      if (p.patch.cost !== undefined && p.patch.cost !== p.existing!.cost) costChanged.add(p.existing!.id);
+      if ((p.patch.originalCost ?? p.existing!.originalCost) !== p.existing!.originalCost || (p.patch.otherCost ?? p.existing!.otherCost) !== p.existing!.otherCost) costChanged.add(p.existing!.id);
     }
     // 2. Box contents (replace the list when given).
     for (const p of plans.filter((x) => (x.action === "create" || x.action === "update") && x.patch.contents)) {
@@ -342,8 +359,8 @@ export async function importCatalogue(db: DB, rows: RawRow[], opts: { apply: boo
     for (const p of plans.filter((x) => (x.action === "create" || x.action === "update") && x.patch.stock !== undefined)) {
       await setStock(tx, idByUrl.get(p.url)!, p.patch.stock ?? null, opts.userId, "Stock count set from Excel");
     }
-    // 4. Box costs follow their contents: boxes whose contents or item costs changed are worked out again.
-    await refreshBoxCosts(tx, { itemIds: [...costChanged], boxIds: [...contentsChanged] });
+    // 4. Your cost = PoP + POC for changed items; boxes whose contents, own POC or item costs changed are worked out again.
+    await refreshBoxCosts(tx, { itemIds: [...costChanged], boxIds: [...contentsChanged, ...costChanged] });
   });
   return { ...result, applied: true };
 }

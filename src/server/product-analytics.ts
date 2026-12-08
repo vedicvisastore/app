@@ -1,7 +1,7 @@
 /**
  * Per-product sales numbers for Admin → Analytics → Products.
  * Counts paid orders that weren't cancelled or refunded. Sales are line totals (before coupons and cart offers);
- * profit uses today's cost (a box's cost = its components, packing included).
+ * profit uses today's Your cost (PoP + POC; a box's PoP = its components, packing included).
  */
 import { and, desc, eq, gte, isNotNull, notInArray, sql } from "drizzle-orm";
 import type { DB } from "@/db/connect";
@@ -10,14 +10,10 @@ import { bundleItems, orderItems, orders, pincodeGeo, products } from "@/db/sche
 const paid = (since: Date | null) => and(isNotNull(orders.paidAt), notInArray(orders.status, ["cancelled", "refunded"]), since ? gte(orders.paidAt, since) : undefined);
 const sinceOf = (days: number) => (days ? new Date(Date.now() - days * 864e5) : null);
 
+/** Your cost per unit (PoP + POC; a box's PoP = its contents, packing included). Kept up to date by box-cost.ts. */
 async function unitCosts(db: DB) {
-  const [all, comps] = await Promise.all([
-    db.select({ id: products.id, kind: products.kind, cost: products.cost }).from(products),
-    db.select({ bundleId: bundleItems.bundleId, qty: bundleItems.qty, cost: products.cost }).from(bundleItems).innerJoin(products, eq(products.id, bundleItems.productId)),
-  ]);
-  const m = new Map<number, number>();
-  for (const p of all) m.set(p.id, p.kind === "bundle" ? comps.filter((c) => c.bundleId === p.id).reduce((s, c) => s + c.cost * c.qty, 0) : p.cost);
-  return m;
+  const all = await db.select({ id: products.id, cost: products.cost }).from(products);
+  return new Map(all.map((p) => [p.id, p.cost]));
 }
 
 export async function productSalesTable(db: DB, days: number) {

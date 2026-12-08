@@ -59,7 +59,7 @@ export async function importSheet(db: DB, parsed: ParsedSheet): Promise<ImportRe
     if (existing) {
       await db
         .update(products)
-        .set({ cost: toPaise(p.cost), price: toPaise(p.price), categoryId: catId ?? existing.categoryId, updatedAt: new Date() })
+        .set({ originalCost: toPaise(p.cost), cost: sql`${toPaise(p.cost)} + ${products.otherCost}`, price: toPaise(p.price), categoryId: catId ?? existing.categoryId, updatedAt: new Date() })
         .where(eq(products.id, existing.id));
       idByName.set(p.name.toLowerCase(), existing.id);
       res.productsUpdated++;
@@ -74,6 +74,7 @@ export async function importSheet(db: DB, parsed: ParsedSheet): Promise<ImportRe
           slug: await uniqueValue(db, "slug", slugify(p.name)),
           categoryId: catId,
           cost: toPaise(p.cost),
+          originalCost: toPaise(p.cost),
           price: toPaise(p.price),
           visibility: internal ? "internal" : "public",
         })
@@ -95,7 +96,7 @@ export async function importSheet(db: DB, parsed: ParsedSheet): Promise<ImportRe
     const existing = await byName(b.name);
     let id: number;
     if (existing) {
-      await db.update(products).set({ price, mrp, cost, bundleGroup: b.group, kind: "bundle", updatedAt: new Date() }).where(eq(products.id, existing.id));
+      await db.update(products).set({ price, mrp, originalCost: cost, cost: sql`${cost} + ${products.otherCost}`, bundleGroup: b.group, kind: "bundle", updatedAt: new Date() }).where(eq(products.id, existing.id));
       id = existing.id;
       res.bundlesUpdated++;
     } else {
@@ -112,6 +113,7 @@ export async function importSheet(db: DB, parsed: ParsedSheet): Promise<ImportRe
           price,
           mrp,
           cost,
+          originalCost: cost,
           featured: b.group === "Bhakti Boxes",
         })
         .returning();

@@ -250,8 +250,10 @@ export function VideoLinks({ value, onChange }: { value: string[]; onChange: (v:
 
 // ── Box contents ─────────────────────────────────────────
 
-export type Item = { id: number; name: string; adminName: string | null; sku: string; cost: number; price: number; visibility: string; images: string[] };
-export type PackEdits = Record<number, { cost: number; price: number }>;
+export type Item = { id: number; name: string; adminName: string | null; sku: string; cost: number; originalCost: number; otherCost: number; price: number; visibility: string; images: string[] };
+/** Packing edits made from a box: original price (PoP), other costs (POC) and worth price; Your cost = PoP + POC. */
+export type PackEdits = Record<number, { originalCost: number; otherCost: number; price: number }>;
+type Parts = PackEdits[number];
 type Line = { productId: number; qty: number };
 
 export function ContentsEditor({
@@ -273,14 +275,20 @@ export function ContentsEditor({
   // Packing rarely changes: folded by default, opened by Edit Costs or a tap on its header.
   const [openGroups, setOpenGroups] = useState({ shopper: true, packing: false });
   const byId = new Map(items.map((p) => [p.id, p]));
-  const eff = (p: Item) => ({ ...p, cost: packEdits[p.id]?.cost ?? p.cost, price: packEdits[p.id]?.price ?? p.price });
+  const eff = (p: Item) => {
+    const e = packEdits[p.id];
+    return e ? { ...p, ...e, cost: e.originalCost + e.otherCost } : p;
+  };
   const lines = value.map((c) => ({ ...c, p: byId.get(c.productId) }));
   const shopper = lines.filter((l) => l.p?.visibility !== "internal");
   const packing = lines.filter((l) => l.p?.visibility === "internal");
 
   const setQty = (id: number, qty: number) => onChange(value.map((v) => (v.productId === id ? { ...v, qty: Math.max(1, Math.min(50, qty)) } : v)));
   const remove = (id: number) => onChange(value.filter((v) => v.productId !== id));
-  const edit = (p: Item, patch: Partial<{ cost: number; price: number }>) => onPackEdits({ ...packEdits, [p.id]: { cost: eff(p).cost, price: eff(p).price, ...patch } });
+  const edit = (p: Item, patch: Partial<Parts>) => {
+    const e = eff(p);
+    onPackEdits({ ...packEdits, [p.id]: { originalCost: e.originalCost, otherCost: e.otherCost, price: e.price, ...patch } });
+  };
 
   const totals = (ls: typeof lines) => {
     let cost = 0;
@@ -306,7 +314,7 @@ export function ContentsEditor({
             <p className="truncate text-sm font-medium">{p ? adminLabel(p) : `Item #${l.productId}`}</p>
             {e && (
               <p className="text-xs text-ink-mute tabular-nums">
-                {inr(e.cost)} each
+                {isPacking && editCosts ? `${inr(e.originalCost)} + ${inr(e.otherCost)} = ${inr(e.cost)} each` : `${inr(e.cost)} each`}
                 {isPacking && !editCosts && (delivery ? " · not in worth" : ` · adds ${inr(e.price)} to worth`)}
               </p>
             )}
@@ -318,10 +326,14 @@ export function ContentsEditor({
           </button>
         </div>
         {isPacking && editCosts && p && e && (
-          <div className="mt-2 grid grid-cols-2 gap-3 pl-11 sm:max-w-sm">
+          <div className="mt-2 grid grid-cols-3 gap-3 pl-11 sm:max-w-lg">
             <label className="text-xs text-ink-soft">
-              Your cost
-              <MoneyInput value={e.cost} onChange={(v) => edit(p, { cost: v ?? 0 })} className="mt-1 h-9 min-h-0 py-1 text-sm" aria-label={`Cost of ${p.name}`} />
+              Original price
+              <MoneyInput value={e.originalCost} onChange={(v) => edit(p, { originalCost: v ?? 0 })} className="mt-1 h-9 min-h-0 py-1 text-sm" aria-label={`Original price of ${p.name}`} />
+            </label>
+            <label className="text-xs text-ink-soft">
+              Other costs
+              <MoneyInput value={e.otherCost} onChange={(v) => edit(p, { otherCost: v ?? 0 })} className="mt-1 h-9 min-h-0 py-1 text-sm" aria-label={`Other costs of ${p.name}`} />
             </label>
             {delivery ? (
               <p className="self-end pb-2 text-xs text-ink-mute">Delivery: not in worth</p>

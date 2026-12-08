@@ -50,7 +50,12 @@ export const products = pgTable(
     price: integer("price").notNull(),
     /** Strike-through price (MRP). Null = no MRP shown. */
     mrp: integer("mrp"),
+    /** "Your cost" per unit = originalCost + otherCost. Only written by the server (src/server/box-cost.ts), never by a form. */
     cost: integer("cost").notNull().default(0),
+    /** PoP, original price: what one unit costs from the supplier. Boxes: sum of their contents' costs (worked out). */
+    originalCost: integer("original_cost").notNull().default(0),
+    /** POC, other costs per unit (freight in, labelling, wastage; for a box: assembly and the like). */
+    otherCost: integer("other_cost").notNull().default(0),
     /** Null = stock not tracked (unlimited). */
     stock: integer("stock"),
     visibility: text("visibility").$type<Visibility>().notNull().default("public"),

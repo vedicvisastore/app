@@ -23,7 +23,10 @@ export type CatalogueData = {
     faqs: Faq[];
     price: number;
     mrp: number | null;
+    /** Your cost = originalCost (PoP) + otherCost (POC). */
     cost: number;
+    originalCost: number;
+    otherCost: number;
     /** Boxes: "worth if bought separately" (shown only). */
     worth?: number | null;
     stock: number | null;
@@ -84,6 +87,8 @@ export async function buildCatalogueWorkbook(data: CatalogueData): Promise<Blob>
         faqs: faqsToText(p.faqs),
         price: rupees(p.price),
         mrp: p.mrp != null ? rupees(p.mrp) : "",
+        originalCost: rupees(p.originalCost),
+        otherCost: rupees(p.otherCost),
         cost: rupees(p.cost),
         worth: p.worth != null ? rupees(p.worth) : "",
         stock: p.stock ?? "",
@@ -145,7 +150,8 @@ function readMe(ws: ExcelJS.Worksheet) {
     "Nothing is ever deleted by this file. To hide a product, set Visibility to Hidden.",
     "A dash (-) clears an optional value (admin name, category, tagline, description, story, FAQs, MRP, pin, launch date). In Stock, a dash stops tracking stock.",
     "Single items go on the Products sheet, boxes and sets on the Boxes sheet.",
-    "Box contents: one item per line, as URL (or SKU) x quantity. Filling it replaces the box's list. Box cost and Worth are worked out from its contents (Worth = items and packing at their prices, not delivery).",
+    "Box contents: one item per line, as URL (or SKU) x quantity. Filling it replaces the box's list. A box's Original Price (PoP) and Worth are worked out from its contents (Worth = items and packing at their prices, not delivery); its Other Costs (POC) you can fill.",
+    "Your Cost = Original Price (PoP) + Other Costs (POC). Fill PoP and POC; Your Cost is worked out and only shown. A change to an item's cost also changes every box it is in.",
     "Upload the file in Admin → Excel. You'll see every change and any problem before anything is saved.",
   ];
   rules.forEach((r, i) => {
@@ -169,7 +175,7 @@ function readMe(ws: ExcelJS.Worksheet) {
     c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: SHYAM } };
   });
   for (const c of COLUMNS) {
-    const row = ws.addRow([c.header, c.sheets.join(", "), c.required === "always" ? "Always" : c.required === "new" ? "New products" : c.readOnly ? "Shown only (boxes)" : "", c.help, c.example]);
+    const row = ws.addRow([c.header, c.sheets.join(", "), c.required === "always" ? "Always" : c.required === "new" ? "New products" : c.readOnly ? (c.readOnly.length === c.sheets.length ? "Shown only" : "Shown only (boxes)") : "", c.help, c.example]);
     row.alignment = { wrapText: true, vertical: "top" };
     row.getCell(1).font = { bold: true };
     if (row.number % 2) row.eachCell((cell) => (cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: PAPER } }));

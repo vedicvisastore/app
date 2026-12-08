@@ -108,7 +108,7 @@ export default function StockLedger({ params }: { params: Promise<{ id: string }
               </Field>
             </div>
             {f.direction === "in" && f.reason === "restock" && (
-              <Field label="Cost per unit (optional)" hint={`Current cost ${inr(p.cost)}`}>
+              <Field label="Cost per unit (optional)" hint={`Your cost now ${inr(p.cost)} (${inr(p.originalCost)} + ${inr(p.otherCost)} other)`}>
                 <MoneyInput value={f.unitCost} allowEmpty onChange={(v) => setF({ ...f, unitCost: v })} />
               </Field>
             )}

@@ -67,13 +67,15 @@ function Bundles() {
   const f = (k: string) => url.get(k);
   const min = paise(url, "min");
   const max = paise(url, "max");
-  const marginOf = (b: { price: number; componentCost: number }) => (b.price ? ((b.price - b.componentCost) / b.price) * 100 : 0);
+  /** Your cost of a box = original price (its contents, packing included) + other costs (POC). */
+  const costOf = (b: { componentCost: number; otherCost: number }) => b.componentCost + b.otherCost;
+  const marginOf = (b: { price: number; componentCost: number; otherCost: number }) => (b.price ? ((b.price - costOf(b)) / b.price) * 100 : 0);
   type B = (typeof list)[number];
   const sorts: Record<string, (a: B, b: B) => number> = {
     name: (a, b) => adminLabel(a).localeCompare(adminLabel(b), "en", { sensitivity: "base" }),
     "price-high": (a, b) => b.price - a.price,
     "price-low": (a, b) => a.price - b.price,
-    earn: (a, b) => b.price - b.componentCost - (a.price - a.componentCost),
+    earn: (a, b) => b.price - costOf(b) - (a.price - costOf(a)),
     "margin-low": (a, b) => marginOf(a) - marginOf(b),
     "pack-low": (a, b) => (a.available ?? Infinity) - (b.available ?? Infinity),
   };
@@ -111,7 +113,7 @@ function Bundles() {
     try {
       const [{ buildBoxContentsPdf }, { downloadBlob }] = await Promise.all([import("@/lib/pdf-box-contents"), import("@/lib/excel-catalogue")]);
       const items = (singles.data ?? []).map((p) => ({ id: p.id, label: adminLabel(p), cost: p.cost, visibility: p.visibility }));
-      const boxes = list.map((b) => ({ id: b.id, label: adminLabel(b), price: b.price, componentCost: b.componentCost, visibility: b.visibility, components: b.components }));
+      const boxes = list.map((b) => ({ id: b.id, label: adminLabel(b), price: b.price, componentCost: costOf(b), visibility: b.visibility, components: b.components }));
       downloadBlob(buildBoxContentsPdf(items, boxes), `vedicvisa-box-contents-${new Date().toISOString().slice(0, 10)}.pdf`);
     } catch (e) {
       toast((e as Error).message, "error");
@@ -179,7 +181,7 @@ function Bundles() {
               <span className="w-[6.5rem]">In store</span>
             </div>
             {shown.map((b) => {
-              const profit = b.price - b.componentCost;
+              const profit = b.price - costOf(b);
               const margin = b.price ? Math.round((profit / b.price) * 100) : 0;
               const visible = b.components.filter((c) => c.visibility === "public");
               const internal = b.components.filter((c) => c.visibility !== "public");
@@ -235,7 +237,7 @@ function Bundles() {
                     <div className="space-y-5 bg-sky/20 px-4 pt-2 pb-5">
                       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                         {[
-                          ["Your cost", inr(b.componentCost), "Items + packing"],
+                          ["Your cost", inr(costOf(b)), `${inr(b.componentCost)} contents + ${inr(b.otherCost)} other`],
                           ["Worth if bought separately", inr(b.componentValue), "Items + packing, not delivery"],
                           ["Price", inr(b.price), b.mrp ? `MRP ${inr(b.mrp)}` : "No MRP"],
                           ["Can pack now", String(b.available ?? "No limit"), "From current stock"],
@@ -298,7 +300,7 @@ function Bundles() {
               <thead>
                 <tr className="border-b border-line">
                   <th className="sticky left-0 z-10 min-w-[220px] bg-paper px-3 py-2 text-left text-xs font-bold text-ink-soft">Product</th>
-                  <th className="px-2 py-2 text-right text-xs font-bold text-ink-soft">Cost</th>
+                  <th className="px-2 py-2 text-right text-xs font-bold text-ink-soft">Your Cost</th>
                   {list.map((b) => (
                     <th key={b.id} className="h-36 w-10 px-1 align-bottom">
                       <Link href={`/admin/products/${b.id}`} className="block origin-bottom-left translate-x-5 -rotate-45 text-left text-xs font-bold whitespace-nowrap hover:text-royal">{adminLabel(b)}</Link>
@@ -319,7 +321,7 @@ function Bundles() {
                         return (
                           <tr key={p.id} className="border-b border-line/70 hover:bg-sky/30">
                             <td className="sticky left-0 z-10 bg-paper px-3 py-1.5"><Link href={`/admin/products/${p.id}`} className="hover:text-royal">{adminLabel(p)}</Link></td>
-                            <td className="px-2 py-1.5 text-right text-ink-soft tabular-nums">{inr(p.cost)}</td>
+                            <td className="px-2 py-1.5 text-right text-ink-soft tabular-nums" title={`${inr(p.originalCost)} original price + ${inr(p.otherCost)} other costs`}>{inr(p.cost)}</td>
                             {list.map((b) => {
                               const c = b.components.find((x) => x.productId === p.id);
                               return (
@@ -336,8 +338,8 @@ function Bundles() {
                   );
                 })}
                 <tr className="border-t-2 border-line bg-sky/40 font-bold">
-                  <td className="sticky left-0 bg-sky px-3 py-2">Box cost</td><td />
-                  {list.map((b) => <td key={b.id} className="px-1 py-2 text-center text-xs tabular-nums">{Math.round(b.componentCost / 100)}</td>)}<td />
+                  <td className="sticky left-0 bg-sky px-3 py-2">Box cost (contents + other)</td><td />
+                  {list.map((b) => <td key={b.id} className="px-1 py-2 text-center text-xs tabular-nums">{Math.round(costOf(b) / 100)}</td>)}<td />
                 </tr>
                 <tr className="bg-sky/40 font-bold">
                   <td className="sticky left-0 bg-sky px-3 py-2">Box price</td><td />

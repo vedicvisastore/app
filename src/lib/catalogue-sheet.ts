@@ -21,7 +21,10 @@ export type ColKey =
   | "faqs"
   | "price"
   | "mrp"
+  | "originalCost"
+  | "otherCost"
   | "cost"
+  | "legacyCost"
   | "worth"
   | "stock"
   | "visibility"
@@ -71,7 +74,9 @@ export const COLUMNS: Column[] = [
   { key: "faqs", header: "FAQs", sheets: ["Products", "Boxes"], type: "faqs", clearable: true, width: 60, help: `Questions shown on the product page (and to search engines). Each one as Q: question, next line A: answer, a blank line between them; up to 12. If filled, it replaces the product's FAQs. A dash removes them all.`, example: "Q: How do I clean it?\nA: Wipe it with a dry cloth.\n\nQ: Is it gift packed?\nA: Yes, every order is packed with care." },
   { key: "price", header: "Price ₹", sheets: ["Products", "Boxes"], type: "money", required: "new", width: 11, help: "Selling price in rupees. For Packing items it is what the item adds to a box's Worth (delivery items add nothing).", example: "500" },
   { key: "mrp", header: "MRP ₹", sheets: ["Products", "Boxes"], type: "money", clearable: true, width: 11, help: "Struck-through price. Shown only when higher than the price. A dash removes it.", example: "650" },
-  { key: "cost", header: "Cost ₹", sheets: ["Products", "Boxes"], type: "money", readOnly: ["Boxes"], width: 11, help: "What one unit costs you. For boxes it is worked out from the contents (packing and delivery included), so it is only shown.", example: "120" },
+  { key: "originalCost", header: "Original Price ₹ (PoP)", sheets: ["Products", "Boxes"], type: "money", readOnly: ["Boxes"], width: 14, help: "PoP: what one unit costs you from the supplier. For boxes it is worked out from the contents (each item's Your Cost, packing and delivery included), so it is only shown.", example: "100" },
+  { key: "otherCost", header: "Other Costs ₹ (POC)", sheets: ["Products", "Boxes"], type: "money", width: 13, help: "POC: any other cost for one unit (freight in, labelling, wastage). For a box: what it costs on top of its contents (assembly, labour). Your Cost = PoP + POC.", example: "20" },
+  { key: "cost", header: "Your Cost ₹", sheets: ["Products", "Boxes"], type: "money", readOnly: ["Products", "Boxes"], width: 11, help: "Original Price (PoP) + Other Costs (POC), worked out by the store, so it is only shown. Profit and margin use it.", example: "120" },
   { key: "worth", header: "Worth ₹", sheets: ["Boxes"], type: "money", readOnly: ["Boxes"], width: 11, help: "What shoppers see as \"Worth ₹X if bought separately\": every item inside at its price, packing included, delivery not. Worked out from the contents, so it is only shown. To change it, change the items' prices on the Products sheet.", example: "1635" },
   { key: "stock", header: "Stock", sheets: ["Products", "Boxes"], type: "int", clearable: true, width: 9, help: "Units in hand. A number sets the count (recorded in the stock ledger). A dash stops tracking stock. Boxes usually leave this empty: they follow their items.", example: "40" },
   { key: "visibility", header: "Visibility", sheets: ["Products", "Boxes"], type: "choice", choices: VISIBILITY_CHOICES, width: 12, help: "In store; Only in boxes (page can be viewed, but it isn't sold on its own; single products only); Hidden (no page); or Packing (packing material and delivery, never shown). New products default to Hidden.", example: "In store" },
@@ -85,10 +90,19 @@ export const COLUMNS: Column[] = [
   { key: "contents", header: "Contents", sheets: ["Boxes"], type: "contents", width: 40, help: "What goes in the box: one item per line as URL (or SKU) x quantity. If filled, it replaces the box's contents. Include packing items too, so cost and stock stay right.", example: "tulsi-jap-mala x 1\ngopi-chandan x 2" },
 ];
 
+/**
+ * Columns of older files that are still read. "Cost ₹" (before the cost split) was the whole cost: on upload it
+ * sets the original price to Cost minus the product's other costs, so Your Cost ends up as the file says.
+ */
+export const LEGACY_COLUMNS: Column[] = [
+  { key: "legacyCost", header: "Cost ₹", sheets: ["Products", "Boxes"], type: "money", readOnly: ["Boxes"], width: 11, help: "Old files: the whole cost of one unit.", example: "120" },
+];
+
 export const columnsFor = (sheet: SheetName) => COLUMNS.filter((c) => c.sheets.includes(sheet));
 export const headerOf = (c: Column) => (c.required === "always" ? `${c.header} *` : c.header);
 const norm = (s: string) => s.toLowerCase().replace(/[*₹()]/g, "").replace(/\s+/g, " ").trim();
-export const columnByHeader = (sheet: SheetName, header: string) => columnsFor(sheet).find((c) => norm(c.header) === norm(header));
+export const columnByHeader = (sheet: SheetName, header: string) =>
+  [...columnsFor(sheet), ...LEGACY_COLUMNS.filter((c) => c.sheets.includes(sheet))].find((c) => norm(c.header) === norm(header));
 
 /** One row read from the file: raw cell text by column, exactly as typed (trimmed). */
 export type RawRow = { sheet: SheetName; row: number; cells: Partial<Record<ColKey, string>> };

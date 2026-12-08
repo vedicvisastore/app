@@ -38,7 +38,10 @@ type FormState = {
   faqs: Faq[];
   price: number;
   mrp: number | null;
-  cost: number;
+  /** PoP: original price per unit (items; a box's comes from its contents). */
+  originalCost: number;
+  /** POC: other costs per unit. Your cost = PoP + POC. */
+  otherCost: number;
   stock: number | null;
   trackStock: boolean;
   visibility: Visibility;
@@ -55,7 +58,7 @@ type FormState = {
 
 const blank = (kind: ProductKind): FormState => ({
   name: "", adminName: "", sku: "", slug: "", kind, bundleGroup: kind === "bundle" ? "Bhakti Boxes" : "", categoryId: null, tagline: "", description: "", story: "", faqs: [],
-  price: 0, mrp: null, cost: 0, stock: kind === "single" ? 0 : null, trackStock: kind === "single", visibility: "hidden", images: [], videos: [], pinRank: null, boost: 0, featured: false, comingSoon: false, boxOnly: false, launchAt: "", components: [],
+  price: 0, mrp: null, originalCost: 0, otherCost: 0, stock: kind === "single" ? 0 : null, trackStock: kind === "single", visibility: "hidden", images: [], videos: [], pinRank: null, boost: 0, featured: false, comingSoon: false, boxOnly: false, launchAt: "", components: [],
 });
 
 const localInput = (d: Date | string) => {
@@ -86,20 +89,20 @@ function Editor({ id }: { id: string }) {
     if (!p || loaded) return;
     const next: FormState = {
       name: p.name, adminName: p.adminName ?? "", sku: p.sku, slug: p.slug, kind: p.kind, bundleGroup: p.bundleGroup ?? "", categoryId: p.categoryId, tagline: p.tagline ?? "", description: p.description ?? "", story: p.story ?? "", faqs: p.faqs ?? [],
-      price: p.price, mrp: p.mrp, cost: p.cost, stock: p.stock, trackStock: p.stock != null, visibility: p.visibility, images: p.images, videos: p.videos ?? [], pinRank: p.pinRank, boost: p.boost, featured: p.featured, comingSoon: p.comingSoon, boxOnly: p.boxOnly, launchAt: p.launchAt ? localInput(p.launchAt) : "", components: p.components,
+      price: p.price, mrp: p.mrp, originalCost: p.originalCost, otherCost: p.otherCost, stock: p.stock, trackStock: p.stock != null, visibility: p.visibility, images: p.images, videos: p.videos ?? [], pinRank: p.pinRank, boost: p.boost, featured: p.featured, comingSoon: p.comingSoon, boxOnly: p.boxOnly, launchAt: p.launchAt ? localInput(p.launchAt) : "", components: p.components,
     };
     setF(next);
     setSnap(JSON.stringify(next));
     setLoaded(true);
   }, [product.data, loaded]);
 
-  const items: Item[] = useMemo(() => (singles.data ?? []).map((p) => ({ id: p.id, name: p.name, adminName: p.adminName, sku: p.sku, cost: p.cost, price: p.price, visibility: p.visibility, images: p.images })), [singles.data]);
+  const items: Item[] = useMemo(() => (singles.data ?? []).map((p) => ({ id: p.id, name: p.name, adminName: p.adminName, sku: p.sku, cost: p.cost, originalCost: p.originalCost, otherCost: p.otherCost, price: p.price, visibility: p.visibility, images: p.images })), [singles.data]);
   const byId = useMemo(() => new Map(items.map((p) => [p.id, p])), [items]);
 
   // Packing edits that actually differ from what is saved.
   const changedPacking = Object.entries(packEdits)
     .map(([k, v]) => ({ id: Number(k), ...v, was: byId.get(Number(k)) }))
-    .filter((e) => e.was && (e.was.cost !== e.cost || e.was.price !== e.price));
+    .filter((e) => e.was && (e.was.originalCost !== e.originalCost || e.was.otherCost !== e.otherCost || e.was.price !== e.price));
   const dirty = JSON.stringify(f) !== snap || changedPacking.length > 0;
 
   useEffect(() => {
@@ -115,9 +118,11 @@ function Editor({ id }: { id: string }) {
     const p = byId.get(c.productId);
     if (!p) return [];
     const e = packEdits[p.id];
-    return [{ ...p, cost: e?.cost ?? p.cost, price: e?.price ?? p.price, qty: c.qty }];
+    return [{ ...p, cost: e ? e.originalCost + e.otherCost : p.cost, price: e?.price ?? p.price, qty: c.qty }];
   });
-  const cost = isBox ? contents.reduce((s, c) => s + c.cost * c.qty, 0) : f.cost;
+  // Your cost = original price (PoP) + other costs (POC). A box's PoP is its contents (the server works it out the same way).
+  const pop = isBox ? contents.reduce((s, c) => s + c.cost * c.qty, 0) : f.originalCost;
+  const cost = pop + f.otherCost;
   const worth = isBox ? boxWorth(contents) : 0;
   const profit = f.price - cost;
   const margin = f.price ? Math.round((profit / f.price) * 100) : 0;
@@ -146,13 +151,13 @@ function Editor({ id }: { id: string }) {
     e.preventDefault();
     const sent = JSON.stringify(f);
     try {
-      for (const c of changedPacking) await quick.mutateAsync({ id: c.id, cost: c.cost, price: c.price });
+      for (const c of changedPacking) await quick.mutateAsync({ id: c.id, originalCost: c.originalCost, otherCost: c.otherCost, price: c.price });
       const r = await save.mutateAsync({
         id: isNew ? undefined : Number(id),
         name: f.name, adminName: f.adminName.trim() || null, sku: f.sku.trim() || undefined, slug: f.slug || undefined, kind: f.kind,
         bundleGroup: f.bundleGroup || null, categoryId: f.categoryId, tagline: f.tagline || null, description: f.description || null, story: f.story.trim() || null,
         faqs: f.faqs.map((x) => ({ q: x.q.trim(), a: x.a.trim() })).filter((x) => x.q && x.a),
-        price: f.price, mrp: f.mrp, cost, stock: f.trackStock ? (f.stock ?? 0) : null, visibility: f.visibility, images: f.images, videos: f.videos.map((v) => v.trim()).filter(Boolean),
+        price: f.price, mrp: f.mrp, originalCost: isBox ? undefined : f.originalCost, otherCost: f.otherCost, stock: f.trackStock ? (f.stock ?? 0) : null, visibility: f.visibility, images: f.images, videos: f.videos.map((v) => v.trim()).filter(Boolean),
         pinRank: f.pinRank, boost: f.boost, featured: f.featured, comingSoon: f.comingSoon, boxOnly: !isBox && f.boxOnly, launchAt: f.launchAt ? new Date(f.launchAt) : null, components: isBox ? f.components : [],
       });
       invalidate();
@@ -281,29 +286,41 @@ function Editor({ id }: { id: string }) {
           )}
 
           <Section n={num()} id="price" title="Price">
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-4">
               <Field label="Selling price">
                 <MoneyInput value={f.price} onChange={(v) => set("price", v ?? 0)} required />
               </Field>
               <Field label="MRP (optional)" hint="Shown struck through">
                 <MoneyInput value={f.mrp} allowEmpty onChange={(v) => set("mrp", v)} />
               </Field>
-              {isBox ? (
-                <div className="col-span-2 sm:col-span-1">
-                  <span className="label">Your cost</span>
-                  <p className="flex min-h-12 items-center rounded-[10px] bg-paper-2 px-3 font-semibold tabular-nums ring-1 ring-line">{inr(cost)}</p>
-                  <span className="mt-1 block text-xs text-ink-mute">From the contents</span>
-                </div>
-              ) : (
-                <Field label="Your cost" className="col-span-2 sm:col-span-1">
-                  <MoneyInput value={f.cost} onChange={(v) => set("cost", v ?? 0)} />
+            </div>
+            <div className="mt-5 rounded-xl border border-line p-4">
+              <p className="text-sm font-semibold">Your Cost</p>
+              <p className="text-xs text-ink-mute">For one {isBox ? "box" : "unit"}: original price plus other costs. Only you see this.</p>
+              <div className="mt-3 grid grid-cols-2 gap-4">
+                {isBox ? (
+                  <div>
+                    <span className="label">Original Price (PoP)</span>
+                    <p className="flex min-h-12 items-center rounded-[10px] bg-paper-2 px-3 font-semibold tabular-nums ring-1 ring-line">{inr(pop)}</p>
+                    <span className="mt-1 block text-xs text-ink-mute">From the contents, packing included</span>
+                  </div>
+                ) : (
+                  <Field label="Original Price (PoP)" hint="What one unit costs from the supplier">
+                    <MoneyInput value={f.originalCost} onChange={(v) => set("originalCost", v ?? 0)} />
+                  </Field>
+                )}
+                <Field label="Other Costs (POC)" hint={isBox ? "Per box, on top of the contents: assembly, labour" : "Per unit: freight in, labelling, wastage"}>
+                  <MoneyInput value={f.otherCost} onChange={(v) => set("otherCost", v ?? 0)} />
                 </Field>
-              )}
+              </div>
+              <p className="mt-3 rounded-lg bg-paper-2 px-3 py-2 text-sm tabular-nums">
+                Your Cost = {inr(pop)} + {inr(f.otherCost)} = <b>{inr(cost)}</b>
+              </p>
             </div>
             <dl className="mt-5 grid grid-cols-3 divide-x divide-line overflow-hidden rounded-xl border border-line text-center">
               <Figure label="Profit" value={inr(profit)} tone={profit < 0 ? "bad" : undefined} />
               <Figure label="Margin" value={`${margin}%`} tone={margin < 40 ? "bad" : "good"} />
-              {isBox ? <Figure label="Worth shown" value={inr(worth)} /> : <Figure label="Cost" value={inr(cost)} />}
+              {isBox ? <Figure label="Worth shown" value={inr(worth)} /> : <Figure label="Your Cost" value={inr(cost)} />}
             </dl>
             {isBox && (
               <p className="mt-2 text-xs text-ink-mute">

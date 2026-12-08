@@ -151,7 +151,7 @@ function Products() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-y border-line bg-sky/40">
-                <th className={th}>Product</th><th className={th}>Category</th><th className={`${th} text-right`}>Price</th><th className={`${th} text-right`}>Cost</th><th className={`${th} text-right`}>Margin</th>
+                <th className={th}>Product</th><th className={th}>Category</th><th className={`${th} text-right`}>Price</th><th className={`${th} text-right`} title="Your cost = original price (PoP) + other costs (POC)">Your Cost</th><th className={`${th} text-right`}>Margin</th>
                 <th className={th}>Stock</th>
                 <th className={th} title="Lower number shows first in the shop. Leave empty for automatic (trending) order.">Pin</th>
                 <th className={th} title="Added to the trending score. Use to nudge without pinning.">Boost</th>
@@ -177,7 +177,10 @@ function Products() {
                     </td>
                     <td className={`${td} text-ink-soft`}>{p.categoryName ?? "—"}</td>
                     <td className={`${td} text-right tabular-nums`}>{inr(p.price)}{p.mrp && <s className="ml-1 text-xs text-ink-mute">{inr(p.mrp)}</s>}</td>
-                    <td className={`${td} text-right text-ink-soft tabular-nums`}>{inr(p.cost)}</td>
+                    <td className={`${td} text-right whitespace-nowrap tabular-nums`}>
+                      {inr(p.cost)}
+                      <span className="block text-xs text-ink-mute" title="Original price (PoP) + other costs (POC)">{inr(p.originalCost)} + {inr(p.otherCost)}</span>
+                    </td>
                     <td className={cn(td, "text-right tabular-nums", margin < 40 ? "text-gulal" : "text-mor")}>{margin}%</td>
                     <td className={td}>
                       <div className="flex items-center gap-2">
