@@ -4,6 +4,7 @@
  *   /api/webhooks/razorpay            Razorpay payment webhooks
  *   /api/webhooks/shipping/:provider  Generic shipping webhooks (Shiprocket etc., future)
  *   /api/upload                       Admin media upload (streams into the bound R2 bucket on Workers; public/uploads in dev)
+ *   /api/review-photo?product=<id>    Shopper review photo (logged-in buyers of that product; small WebP/JPEG only)
  *   /api/cron/alerts                  Hourly Worker cron (keyed with AUTH_SECRET): back-in-stock mails, support-ticket copy, closing unpaid orders
  *   /api/alerts/unsubscribe?t=        One-click unsubscribe from back-in-stock mails (List-Unsubscribe-Post)
  *   /api/health
@@ -20,7 +21,9 @@ import { transitionOrder } from "./order-transition";
 import { expireStaleOrders, markOrderPaid } from "./orders";
 import { verifyWebhookSignature } from "./razorpay";
 import { appRouter } from "./root";
-import { ALLOWED_MEDIA, mediaBucket, mediaKey, smallKey } from "./storage";
+import { ALLOWED_MEDIA, mediaBucket, mediaKey, putMedia, reviewPhotoKey, smallKey } from "./storage";
+import { canReview } from "./reviews";
+import { REVIEW_PHOTO_MAX_BYTES } from "@/lib/reviews";
 import { createContext } from "./trpc";
 import { hit, LIMITS } from "./rate-limit";
 import { processStockAlerts, unsubscribeAlert } from "./stock-alerts";
@@ -94,6 +97,7 @@ export async function handleApi(req: Request, db: DB): Promise<Response> {
   const ship = path.match(/^\/api\/webhooks\/shipping\/([a-z0-9_-]{2,30})$/);
   if (ship && req.method === "POST") return shippingWebhook(req, db, ship[1]);
   if (path === "/api/upload" && req.method === "POST") return localUpload(req, db);
+  if (path === "/api/review-photo" && req.method === "POST") return reviewPhotoUpload(req, db);
   return json({ error: "Not found" }, 404);
 }
 
@@ -214,4 +218,73 @@ async function localUpload(req: Request, db: DB) {
   await mkdir(dir, { recursive: true });
   await writeFile(`${process.cwd()}/public/uploads/${key}`, Buffer.from(await req.arrayBuffer()));
   return json({ url: `/uploads/${key}`, key });
+}
+
+/** Reads at most `max` bytes of the body; null when it is bigger (stops reading as soon as it passes the cap). */
+async function readCapped(req: Request, max: number): Promise<Uint8Array | null> {
+  if (!req.body) return new Uint8Array();
+  const reader = req.body.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    parts.push(value);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.byteLength;
+  }
+  return out;
+}
+
+/** Checks the file really is what it says from its first bytes (a renamed SVG/HTML/GIF won't pass). */
+function looksLike(bytes: Uint8Array, type: string) {
+  const ascii = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
+  if (type === "image/webp") return bytes.length > 12 && ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP";
+  if (type === "image/jpeg") return bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  return false;
+}
+
+/**
+ * Shopper review photo. The browser has already shrunk it (lib/image-compress.ts) to WebP (or JPEG on old Safari).
+ * Logged-in accounts only, and only for a product they may review (bought it, or already reviewed it). WebP/JPEG only,
+ * checked by the file's first bytes, at most REVIEW_PHOTO_MAX_BYTES, rate limited per account. Stored under
+ * reviews/<userId>/ with a random name. ?smallOf=<key of the big WebP> stores its 640 px copy beside it.
+ */
+async function reviewPhotoUpload(req: Request, db: DB) {
+  const user = await userFromSessionToken(db, parseCookies(req.headers.get("cookie"))[SESSION_COOKIE]);
+  if (!user) return json({ error: "Please log in to add photos." }, 401);
+  const q = new URL(req.url).searchParams;
+  const productId = Number(q.get("product"));
+  if (!Number.isInteger(productId) || productId <= 0) return json({ error: "Bad upload" }, 400);
+  if (!(await hit(LIMITS.reviewPhotoUser, String(user.id))).ok) return json({ error: "You’ve added a lot of photos just now. Please try again in an hour." }, 429);
+  if (!(await canReview(db, user.id, productId))) return json({ error: "Only shoppers who bought this can add photos to a review." }, 403);
+  const type = (req.headers.get("content-type") ?? "").split(";")[0].trim();
+  if (type !== "image/webp" && type !== "image/jpeg") return json({ error: "Please add a photo (JPG, PNG or WebP)." }, 415);
+  const declared = Number(req.headers.get("content-length") ?? 0);
+  if (declared > REVIEW_PHOTO_MAX_BYTES) return json({ error: "That photo is too large." }, 413);
+  const smallOf = q.get("smallOf");
+  let key: string | null;
+  if (smallOf) {
+    // Only the 640 px copy of this account's own big WebP.
+    key = type === "image/webp" && smallOf.startsWith(`reviews/${user.id}/`) ? smallKey(smallOf) : null;
+    if (!key) return json({ error: "Bad upload" }, 400);
+  } else key = reviewPhotoKey(user.id, type);
+  const bytes = await readCapped(req, REVIEW_PHOTO_MAX_BYTES);
+  if (!bytes) return json({ error: "That photo is too large." }, 413);
+  if (!looksLike(bytes, type)) return json({ error: "Please add a photo (JPG, PNG or WebP)." }, 415);
+  try {
+    return json({ url: await putMedia(key, bytes, type), key });
+  } catch (e) {
+    console.error("review photo upload", e);
+    return json({ error: "The photo didn’t upload. Please try again." }, 500);
+  }
 }

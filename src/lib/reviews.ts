@@ -47,6 +47,9 @@ export const REVIEW_TITLE_MAX = 80;
 export const REVIEW_NAME_MAX = 40;
 export const MAX_PINNED = 3;
 export const REVIEWS_PAGE = 3;
+/** Photos per review, and the largest file a shopper may send (after the browser shrinks it). */
+export const REVIEW_PHOTOS_MAX = 4;
+export const REVIEW_PHOTO_MAX_BYTES = 1.5 * 1024 * 1024;
 
 /** "Manthan Sharma" → "Manthan S." (first name + initial; nothing else about the reviewer is shown). */
 export function reviewerName(raw: string | null | undefined, fallback = "Shopper") {

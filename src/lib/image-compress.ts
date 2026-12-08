@@ -33,7 +33,8 @@ async function encode(bmp: ImageBitmap, maxEdge: number, quality: number): Promi
 
 export type Compressed = { big: Blob; small: Blob; type: string };
 
-export async function compressImage(file: File): Promise<Compressed | null> {
+/** maxBytes: lower the big copy's quality step by step until it fits (shopper review photos have a size cap). */
+export async function compressImage(file: File, opts: { maxBytes?: number } = {}): Promise<Compressed | null> {
   if (!/^image\/(jpeg|png|webp|avif|heic|heif)$/.test(file.type)) return null;
   let bmp: ImageBitmap;
   try {
@@ -42,7 +43,12 @@ export async function compressImage(file: File): Promise<Compressed | null> {
     return null;
   }
   try {
-    const big = await encode(bmp, BIG, QUALITY.big);
+    let q = QUALITY.big;
+    let big = await encode(bmp, BIG, q);
+    while (opts.maxBytes && big.size > opts.maxBytes && q > 0.55) {
+      q = Math.round((q - 0.1) * 100) / 100;
+      big = await encode(bmp, BIG, q);
+    }
     const small = await encode(bmp, SMALL, QUALITY.small);
     // Only WebP gets the two-size name; a JPEG fallback is uploaded as one file.
     return { big, small, type: big.type };

@@ -1,7 +1,7 @@
 /** Store side of product reviews: read published ones, and logged-in buyers write or edit their own. */
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { REVIEW_BODY_MAX, REVIEW_BODY_MIN, REVIEW_TITLE_MAX } from "@/lib/reviews";
+import { REVIEW_BODY_MAX, REVIEW_BODY_MIN, REVIEW_PHOTOS_MAX, REVIEW_TITLE_MAX } from "@/lib/reviews";
 import { enforce, LIMITS } from "../rate-limit";
 import { moreReviews, myReview, productReviewData, ReviewError, submitReview } from "../reviews";
 import { protectedProcedure, publicProcedure, router } from "../trpc";
@@ -29,6 +29,8 @@ export const reviewsRouter = router({
           .trim()
           .min(REVIEW_BODY_MIN, `Write at least ${REVIEW_BODY_MIN} letters.`)
           .max(REVIEW_BODY_MAX, `Keep it under ${REVIEW_BODY_MAX} letters.`),
+        /** Photo URLs from /api/review-photo (checked on the server: own uploads only). Omitted = unchanged. */
+        images: z.array(z.string().max(300)).max(REVIEW_PHOTOS_MAX, `Add at most ${REVIEW_PHOTOS_MAX} photos.`).optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {

@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import type { ProductReviewData, PublicReview } from "@/server/reviews";
 import { useContent } from "../site/content-context";
 import { Button, Container, Spinner } from "../ui";
+import { PhotoField, ReviewPhotoRow } from "./review-photos";
 import { Stars } from "./stars";
 
 type Copy = ReturnType<typeof useContent>["reviews"];
@@ -201,6 +202,7 @@ function ReviewCard({ r, copy, only }: { r: PublicReview; copy: Copy; only: bool
             {open ? readMore.readLess : readMore.readMore}
           </button>
         )}
+        <ReviewPhotoRow images={r.images} name={r.name} copy={copy} />
         <footer className="mt-auto flex items-center gap-3 pt-5">
           <span aria-hidden className="arch grid h-11 w-9 shrink-0 place-items-center bg-shyam pt-2 font-display text-base text-white">
             {initial}
@@ -274,7 +276,7 @@ function ReviewForm({
 }: {
   productId: number;
   copy: Copy;
-  start: { rating: number; title: string; body: string } | null;
+  start: { rating: number; title: string; body: string; images: string[] } | null;
   onClose: () => void;
   onSent: (status: "pending" | "approved") => void;
 }) {
@@ -285,6 +287,8 @@ function ReviewForm({
   const [rating, setRating] = useState(start?.rating ?? 0);
   const [title, setTitle] = useState(start?.title ?? "");
   const [body, setBody] = useState(start?.body ?? "");
+  const [images, setImages] = useState<string[]>(start?.images ?? []);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const submit = useMutation(
     trpc.reviews.submit.mutationOptions({
@@ -308,7 +312,7 @@ function ReviewForm({
     setError("");
     if (!rating) return setError(copy.errStars);
     if (body.trim().length < REVIEW_BODY_MIN) return setError(fmt(copy.errShort, { min: REVIEW_BODY_MIN }));
-    submit.mutate({ productId, rating, title: title.trim() || undefined, body: body.trim() });
+    submit.mutate({ productId, rating, title: title.trim() || undefined, body: body.trim(), images });
   };
   const onStarKey = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowRight" || e.key === "ArrowUp") setRating((r) => Math.min(5, r + 1));
@@ -373,6 +377,8 @@ function ReviewForm({
           </span>
         </label>
 
+        <PhotoField productId={productId} copy={copy} value={images} onChange={setImages} onBusy={setUploading} />
+
         {error && (
           <p className="mt-2 text-sm font-bold text-gulal" role="alert">
             {error}
@@ -382,7 +388,7 @@ function ReviewForm({
           <Button type="button" variant="outline" className="flex-1 sm:flex-none" onClick={() => dialog.current?.close()}>
             {copy.cancel}
           </Button>
-          <Button type="submit" className="flex-1" disabled={submit.isPending}>
+          <Button type="submit" className="flex-1" disabled={submit.isPending || uploading}>
             {submit.isPending ? <Spinner /> : copy.submit}
           </Button>
         </div>

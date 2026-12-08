@@ -1,7 +1,7 @@
 /** Admin → Reviews: moderate shopper reviews, add real reviews received elsewhere, Demo rows for layout tests. */
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { ADMIN_SOURCES, HIDE_REASONS, REVIEW_BODY_MAX, REVIEW_BODY_MIN, REVIEW_NAME_MAX, REVIEW_SOURCES, REVIEW_TITLE_MAX } from "@/lib/reviews";
+import { ADMIN_SOURCES, HIDE_REASONS, REVIEW_BODY_MAX, REVIEW_BODY_MIN, REVIEW_NAME_MAX, REVIEW_PHOTOS_MAX, REVIEW_SOURCES, REVIEW_TITLE_MAX } from "@/lib/reviews";
 import {
   addReceivedReview,
   adminReviews,
@@ -12,6 +12,7 @@ import {
   hideReview,
   pendingReviewCount,
   pinReview,
+  removeReviewPhoto,
   ReviewError,
 } from "../reviews";
 import { getSettings, saveSettings } from "../settings";
@@ -28,6 +29,7 @@ const received = z.object({
   rating: z.number().int().min(1, "Pick 1 to 5 stars.").max(5),
   title: z.string().trim().max(REVIEW_TITLE_MAX).optional(),
   body: z.string().trim().min(REVIEW_BODY_MIN, `Write at least ${REVIEW_BODY_MIN} letters.`).max(REVIEW_BODY_MAX),
+  images: z.array(z.string().max(300)).max(REVIEW_PHOTOS_MAX, `Add at most ${REVIEW_PHOTOS_MAX} photos.`).optional(),
   source: z.enum(ADMIN_SOURCES, "Pick where the review came from."),
   receivedAt: z.coerce.date(),
 });
@@ -71,6 +73,11 @@ export const reviewsAdminRouter = router({
   }),
   remove: adminProcedure.input(id).mutation(async ({ ctx, input }) => {
     await deleteReview(ctx.db, input.id).catch(asBadRequest);
+    return { ok: true };
+  }),
+  /** Take one photo off a review (abuse, personal details). The file is deleted when nothing else uses it. */
+  removePhoto: adminProcedure.input(id.extend({ url: z.string().max(300) })).mutation(async ({ ctx, input }) => {
+    await removeReviewPhoto(ctx.db, input.id, input.url).catch(asBadRequest);
     return { ok: true };
   }),
   removeDemo: adminProcedure.mutation(async ({ ctx }) => ({ removed: await deleteDemoReviews(ctx.db) })),

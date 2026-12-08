@@ -304,6 +304,7 @@ function jsonLd(p: NonNullable<Awaited<ReturnType<typeof load>>>, reviews: Produ
           datePublished: r.date.slice(0, 10),
           ...(r.title && { name: r.title }),
           reviewBody: r.body,
+          ...(r.images.some((u) => u.startsWith("https://")) && { image: r.images.filter((u) => u.startsWith("https://")) }),
         })),
       }),
     });

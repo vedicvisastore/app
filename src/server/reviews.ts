@@ -4,11 +4,12 @@
  */
 import { and, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import type { DB } from "@/db/connect";
-import { bundleItems, orderItems, orders, productReviews, products, type ProductReview } from "@/db/schema";
+import { bundleItems, festivals, orderItems, orders, productReviews, products, type ProductReview } from "@/db/schema";
 import {
   BOUGHT_STATUSES,
   MAX_PINNED,
   REVIEWS_PAGE,
+  REVIEW_PHOTOS_MAX,
   reviewerName,
   type AdminSource,
   type HideReason,
@@ -19,11 +20,12 @@ import {
 } from "@/lib/reviews";
 import { clearCache, sharedCached } from "./cache";
 import { getSettings } from "./settings";
+import { deleteMedia, isOwnMedia, isOwnReviewPhoto } from "./storage";
 
 export class ReviewError extends Error {}
 
 /** What a shopper sees for one review (no email, no user id, no moderation details). */
-export type PublicReview = { id: number; name: string; rating: number; title: string | null; body: string; source: ReviewSource; verified: boolean; pinned: boolean; date: string };
+export type PublicReview = { id: number; name: string; rating: number; title: string | null; body: string; images: string[]; source: ReviewSource; verified: boolean; pinned: boolean; date: string };
 
 const isPublic = and(eq(productReviews.status, "approved"), ne(productReviews.source, "demo"));
 
@@ -33,6 +35,7 @@ const toPublic = (r: ProductReview): PublicReview => ({
   rating: r.rating,
   title: r.title,
   body: r.body,
+  images: r.images ?? [],
   source: r.source,
   verified: r.source === "shopper" && r.verified,
   pinned: r.pinned,
@@ -65,7 +68,7 @@ async function publicPage(db: DB, productId: number, offset: number, limit = REV
  * typed in (WhatsApp etc.) stays visible on the page but never goes into AggregateRating / Review.
  */
 export function productReviewData(db: DB, productId: number) {
-  return sharedCached(`reviews:v2:${productId}`, { memoryMs: 30_000 }, async () => {
+  return sharedCached(`reviews:v3:${productId}`, { memoryMs: 30_000 }, async () => {
     const empty = { average: 0, count: 0, histogram: [0, 0, 0, 0, 0] as ReviewHistogram, ...EMPTY_PAGE, ld: { average: 0, count: 0, items: [] as PublicReview[] } };
     if (!(await isShown(db, productId))) return empty;
     const where = and(eq(productReviews.productId, productId), isPublic);
@@ -138,6 +141,47 @@ export async function hasBought(db: DB, userId: number, productId: number) {
   return !!row;
 }
 
+/** May this account write (or edit) a review of this product: public product, and bought it or already reviewed it. */
+export async function canReview(db: DB, userId: number, productId: number) {
+  const [p] = await db.select({ visibility: products.visibility }).from(products).where(eq(products.id, productId)).limit(1);
+  if (p?.visibility !== "public") return false;
+  if (await hasBought(db, userId, productId)) return true;
+  const [mine] = await db
+    .select({ id: productReviews.id })
+    .from(productReviews)
+    .where(and(eq(productReviews.productId, productId), eq(productReviews.userId, userId)))
+    .limit(1);
+  return !!mine;
+}
+
+/** Photo files from `urls` that nothing in the database points at any more (reviews, products, custom pages, orders). */
+async function unusedFiles(db: DB, urls: string[]) {
+  if (!urls.length) return [];
+  const arr = sql`array[${sql.join(urls.map((u) => sql`${u}`), sql`, `)}]`;
+  const [reviews, prods, pages, ordered] = await Promise.all([
+    db.select({ images: productReviews.images }).from(productReviews).where(sql`${productReviews.images} ?| ${arr}`),
+    db.select({ images: products.images }).from(products).where(sql`${products.images} ?| ${arr}`),
+    db.select({ image: festivals.image }).from(festivals).where(inArray(festivals.image, urls)),
+    db.select({ image: orderItems.image }).from(orderItems).where(inArray(orderItems.image, urls)),
+  ]);
+  const used = new Set([...reviews.flatMap((r) => r.images), ...prods.flatMap((p) => p.images), ...pages.map((x) => x.image), ...ordered.map((x) => x.image)]);
+  return urls.filter((u) => !used.has(u));
+}
+
+/** Deletes the files of photos taken off a review, unless something else still uses them. Never throws. */
+async function dropFiles(db: DB, urls: string[]) {
+  const gone = await unusedFiles(db, urls).catch(() => []);
+  await Promise.allSettled(gone.map(deleteMedia));
+}
+
+/** Clean list of review photos: unique, at most REVIEW_PHOTOS_MAX, each passing `ok`. */
+function cleanPhotos(urls: string[], ok: (u: string) => boolean) {
+  const list = [...new Set(urls.map((u) => u.trim()))];
+  if (list.length > REVIEW_PHOTOS_MAX) throw new ReviewError(`Add at most ${REVIEW_PHOTOS_MAX} photos.`);
+  if (list.some((u) => !ok(u))) throw new ReviewError("One of the photos isn’t valid. Remove it and add it again.");
+  return list;
+}
+
 /** For the logged-in shopper on a product page: may they write, and what did they write before. */
 export async function myReview(db: DB, userId: number, productId: number) {
   const [bought, [mine]] = await Promise.all([
@@ -146,14 +190,14 @@ export async function myReview(db: DB, userId: number, productId: number) {
   ]);
   return {
     canReview: bought || !!mine,
-    review: mine ? { rating: mine.rating, title: mine.title ?? "", body: mine.body, status: mine.status as ReviewStatus } : null,
+    review: mine ? { rating: mine.rating, title: mine.title ?? "", body: mine.body, images: mine.images ?? [], status: mine.status as ReviewStatus } : null,
   };
 }
 
 type Who = { id: number; name: string | null };
 
 /** Write or edit the shopper's own review. Buyers only. Goes to "Needs Approval" unless auto-publish is on. */
-export async function submitReview(db: DB, who: Who, input: { productId: number; rating: number; title?: string; body: string }) {
+export async function submitReview(db: DB, who: Who, input: { productId: number; rating: number; title?: string; body: string; images?: string[] }) {
   const [p] = await db.select({ id: products.id, visibility: products.visibility }).from(products).where(eq(products.id, input.productId)).limit(1);
   if (!p || p.visibility !== "public") throw new ReviewError("This product can’t be reviewed.");
   const [bought, [mine]] = await Promise.all([
@@ -166,7 +210,12 @@ export async function submitReview(db: DB, who: Who, input: { productId: number;
   const wasHidden = !!mine?.hideReason || mine?.status === "hidden";
   const auto = (await getSettings(db)).reviewsAutoPublish && !wasHidden;
   const status: ReviewStatus = auto ? "approved" : "pending";
+  // Photos: only files this account uploaded through the review upload (never someone else's or a foreign URL).
+  // Omitted = keep the ones already on the review.
+  const before = mine?.images ?? [];
+  const images = input.images === undefined ? before : cleanPhotos(input.images, (u) => isOwnReviewPhoto(u, who.id) || before.includes(u));
   const values = {
+    images,
     rating: input.rating,
     title: input.title?.trim() || null,
     body: input.body.trim(),
@@ -186,6 +235,7 @@ export async function submitReview(db: DB, who: Who, input: { productId: number;
     .values({ ...values, productId: input.productId, userId: who.id, source: "shopper" })
     .onConflictDoUpdate({ target: [productReviews.productId, productReviews.userId], set: values });
   if (auto || mine?.status === "approved") await clearCache();
+  await dropFiles(db, before.filter((u) => !images.includes(u)));
   return { status };
 }
 
@@ -230,6 +280,7 @@ export async function adminReviews(db: DB, f: AdminReviewFilter) {
       rating: r.rating,
       title: r.title,
       body: r.body,
+      images: r.images ?? [],
       source: r.source,
       verified: r.verified,
       status: r.status,
@@ -280,7 +331,7 @@ export async function pinReview(db: DB, id: number, pinned: boolean) {
   await db.update(productReviews).set({ pinned }).where(eq(productReviews.id, id));
 }
 
-export type ReceivedReviewInput = { productId: number; name: string; rating: number; title?: string; body: string; source: AdminSource; receivedAt: Date };
+export type ReceivedReviewInput = { productId: number; name: string; rating: number; title?: string; body: string; images?: string[]; source: AdminSource; receivedAt: Date };
 
 /** Real feedback received outside the store (WhatsApp, Instagram…), or a Demo row for layout tests. Published at once. */
 export async function addReceivedReview(db: DB, input: ReceivedReviewInput) {
@@ -296,6 +347,7 @@ export async function addReceivedReview(db: DB, input: ReceivedReviewInput) {
       rating: input.rating,
       title: input.title?.trim() || null,
       body: input.body.trim(),
+      images: cleanPhotos(input.images ?? [], isOwnMedia),
       source: input.source,
       verified: false,
       status: "approved",
@@ -316,6 +368,7 @@ export async function editReceivedReview(db: DB, id: number, input: ReceivedRevi
   if ((r.source === "demo") !== (input.source === "demo"))
     throw new ReviewError(r.source === "demo" ? "A Demo review can’t be turned into real feedback. Add the real review as a new one." : "Real feedback can’t be turned into a Demo review. Delete it instead.");
   if (input.receivedAt.getTime() > Date.now() + 864e5) throw new ReviewError("The date received can’t be in the future.");
+  const images = input.images === undefined ? r.images : cleanPhotos(input.images, (u) => isOwnMedia(u) || r.images.includes(u));
   await db
     .update(productReviews)
     .set({
@@ -324,12 +377,29 @@ export async function editReceivedReview(db: DB, id: number, input: ReceivedRevi
       rating: input.rating,
       title: input.title?.trim() || null,
       body: input.body.trim(),
+      images,
       source: input.source,
       receivedAt: input.receivedAt,
       pinned: input.source === "demo" ? false : r.pinned,
       updatedAt: new Date(),
     })
     .where(eq(productReviews.id, id));
+  await dropFiles(db, r.images.filter((u) => !images.includes(u)));
+}
+
+/**
+ * Takes one photo off any review (abuse, personal details in the picture). The rest of the review stays as it is;
+ * the file is deleted when nothing else uses it.
+ */
+export async function removeReviewPhoto(db: DB, id: number, url: string) {
+  const r = await getReview(db, id);
+  if (!r.images.includes(url)) throw new ReviewError("That photo isn’t on this review any more.");
+  await db
+    .update(productReviews)
+    .set({ images: r.images.filter((u) => u !== url) })
+    .where(eq(productReviews.id, id));
+  await dropFiles(db, [url]);
+  return { published: r.status === "approved" };
 }
 
 /** Only reviews the admin typed in can be deleted. Shopper reviews can only be hidden (with a reason). */
@@ -337,10 +407,12 @@ export async function deleteReview(db: DB, id: number) {
   const r = await getReview(db, id);
   if (r.source === "shopper") throw new ReviewError("Shopper reviews can’t be deleted. Hide it with a reason instead.");
   await db.delete(productReviews).where(eq(productReviews.id, id));
+  await dropFiles(db, r.images);
 }
 
 /** Remove every Demo review (after layout testing). */
 export async function deleteDemoReviews(db: DB) {
-  const rows = await db.delete(productReviews).where(eq(productReviews.source, "demo")).returning({ id: productReviews.id });
+  const rows = await db.delete(productReviews).where(eq(productReviews.source, "demo")).returning({ id: productReviews.id, images: productReviews.images });
+  await dropFiles(db, rows.flatMap((r) => r.images));
   return rows.length;
 }

@@ -1,7 +1,8 @@
 "use client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BadgeCheck, ExternalLink, Pin, PinOff, Plus, Star, X } from "lucide-react";
+import { BadgeCheck, ExternalLink, ImagePlus, Pin, PinOff, Plus, Star, X } from "lucide-react";
 import { Suspense, useEffect, useRef, useState } from "react";
+import { PhotoViewer } from "@/components/product/review-photos";
 import { Stars } from "@/components/product/stars";
 import { Select } from "@/components/select";
 import { Button, PageLoader, Spinner } from "@/components/ui";
@@ -13,6 +14,7 @@ import {
   REVIEW_BODY_MAX,
   REVIEW_BODY_MIN,
   REVIEW_NAME_MAX,
+  REVIEW_PHOTOS_MAX,
   REVIEW_SOURCES,
   REVIEW_TITLE_MAX,
   SOURCE_LABEL,
@@ -25,6 +27,7 @@ import { useTRPC } from "@/lib/trpc/client";
 import { cn, formatDate, storeHref } from "@/lib/utils";
 import type { AdminReview } from "@/server/reviews";
 import { useUrlState } from "../_filters";
+import { useUploadFile } from "../_upload";
 import { Card, ConfirmButton, Field, PageHeader, Pagination, Tabs, Toggle, useToast } from "../_ui";
 
 type View = "pending" | "approved" | "hidden" | "all";
@@ -207,7 +210,8 @@ function Row({ r, onEdit }: { r: AdminReview; onEdit: () => void }) {
   const hide = useMutation(trpc.reviewsAdmin.hide.mutationOptions({ onSuccess: done("Review hidden"), onError: err }));
   const pin = useMutation(trpc.reviewsAdmin.pin.mutationOptions({ onSuccess: done(r.pinned ? "Unpinned" : "Pinned: shows first"), onError: err }));
   const remove = useMutation(trpc.reviewsAdmin.remove.mutationOptions({ onSuccess: done("Review deleted"), onError: err }));
-  const busy = approve.isPending || hide.isPending || pin.isPending || remove.isPending;
+  const removePhoto = useMutation(trpc.reviewsAdmin.removePhoto.mutationOptions({ onSuccess: done("Photo removed and deleted"), onError: err }));
+  const busy = approve.isPending || hide.isPending || pin.isPending || remove.isPending || removePhoto.isPending;
   const typedIn = r.source !== "shopper";
   const link = "inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 text-sm font-semibold hover:bg-sky/60 disabled:opacity-40";
 
@@ -239,6 +243,7 @@ function Row({ r, onEdit }: { r: AdminReview; onEdit: () => void }) {
           {open ? "Show less" : "Show all"}
         </button>
       )}
+      {r.images.length > 0 && <AdminPhotos images={r.images} name={r.name} busy={busy} onRemove={(url) => removePhoto.mutate({ id: r.id, url })} />}
       <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-mute">
         <span className="font-semibold text-ink-soft">{r.name}</span>
         <span aria-hidden>·</span>
@@ -320,7 +325,28 @@ function ReviewDialog({ review, products, onClose }: { review: AdminReview | nul
     rating: review?.rating ?? 0,
     title: review?.title ?? "",
     body: review?.body ?? "",
+    images: review?.images ?? [],
   });
+  const upload = useUploadFile();
+  const [uploading, setUploading] = useState(0);
+  const addPhotos = async (files: FileList | null) => {
+    const list = [...(files ?? [])].slice(0, Math.max(0, REVIEW_PHOTOS_MAX - f.images.length));
+    for (const file of list) {
+      if (!/^image\/(jpeg|png|webp|avif|heic|heif)$/.test(file.type)) {
+        setError("Photos only (JPG, PNG, WebP).");
+        continue;
+      }
+      setUploading((n) => n + 1);
+      try {
+        const url = await upload(file);
+        setF((x) => ({ ...x, images: [...x.images, url].slice(0, REVIEW_PHOTOS_MAX) }));
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Upload failed");
+      } finally {
+        setUploading((n) => n - 1);
+      }
+    }
+  };
   const [error, setError] = useState("");
   useEffect(() => {
     if (dialog.current && !dialog.current.open) dialog.current.showModal();
@@ -335,7 +361,7 @@ function ReviewDialog({ review, products, onClose }: { review: AdminReview | nul
   };
   const add = useMutation(trpc.reviewsAdmin.add.mutationOptions(opts));
   const edit = useMutation(trpc.reviewsAdmin.edit.mutationOptions(opts));
-  const pending = add.isPending || edit.isPending;
+  const pending = add.isPending || edit.isPending || uploading > 0;
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
@@ -344,7 +370,7 @@ function ReviewDialog({ review, products, onClose }: { review: AdminReview | nul
     if (!f.source) return setError("Pick where the review came from.");
     if (!f.rating) return setError("Pick 1 to 5 stars.");
     if (f.body.trim().length < REVIEW_BODY_MIN) return setError(`Write at least ${REVIEW_BODY_MIN} letters of the review.`);
-    const input = { productId: Number(f.productId), name: f.name, source: f.source, receivedAt: new Date(`${f.receivedAt}T12:00:00+05:30`), rating: f.rating, title: f.title || undefined, body: f.body };
+    const input = { productId: Number(f.productId), name: f.name, source: f.source, receivedAt: new Date(`${f.receivedAt}T12:00:00+05:30`), rating: f.rating, title: f.title || undefined, body: f.body, images: f.images };
     if (review) edit.mutate({ id: review.id, ...input });
     else add.mutate(input);
   };
@@ -416,6 +442,31 @@ function ReviewDialog({ review, products, onClose }: { review: AdminReview | nul
             <Field label="Review" hint={`${f.body.trim().length} / ${REVIEW_BODY_MAX}`}>
               <textarea value={f.body} maxLength={REVIEW_BODY_MAX} rows={5} onChange={(e) => setF({ ...f, body: e.target.value })} className="field min-h-28 py-2.5" required />
             </Field>
+            <Field label={`Photos they sent (optional, up to ${REVIEW_PHOTOS_MAX})`} hint="Only photos the customer sent you. Crop out faces, addresses and phone numbers.">
+              <div className="flex flex-wrap gap-2">
+                {f.images.map((u) => (
+                  <span key={u} className="relative size-20 overflow-hidden rounded-lg border border-line bg-paper-2">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={u} alt="" className="h-full w-full object-cover" />
+                    <button type="button" aria-label="Remove photo" onClick={() => setF((x) => ({ ...x, images: x.images.filter((i) => i !== u) }))} className="absolute top-1 right-1 grid size-6 place-items-center rounded-full bg-black/65 text-white">
+                      <X className="size-3.5" />
+                    </button>
+                  </span>
+                ))}
+                {Array.from({ length: uploading }, (_, i) => (
+                  <span key={i} className="grid size-20 place-items-center rounded-lg border border-dashed border-line">
+                    <Spinner />
+                  </span>
+                ))}
+                {f.images.length + uploading < REVIEW_PHOTOS_MAX && (
+                  <label className="flex size-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-line-strong text-xs font-semibold text-ink-soft hover:bg-sky/60">
+                    <ImagePlus className="size-5" aria-hidden />
+                    Add Photos
+                    <input type="file" accept="image/*" multiple className="sr-only" onChange={(e) => { void addPhotos(e.target.files); e.target.value = ""; }} />
+                  </label>
+                )}
+              </div>
+            </Field>
           </section>
           {error && (
             <p className="text-sm font-semibold text-gulal" role="alert">
@@ -433,5 +484,34 @@ function ReviewDialog({ review, products, onClose }: { review: AdminReview | nul
         </div>
       </form>
     </dialog>
+  );
+}
+
+/** Review photos in the admin list: click to enlarge; Remove takes one photo off (abuse, personal details) and deletes the file. */
+function AdminPhotos({ images, name, busy, onRemove }: { images: string[]; name: string; busy: boolean; onRemove: (url: string) => void }) {
+  const [open, setOpen] = useState<number | null>(null);
+  return (
+    <div className="mt-3 flex flex-wrap gap-3">
+      {images.map((u, i) => (
+        <div key={u} className="flex w-20 flex-col items-center gap-1">
+          <button type="button" onClick={() => setOpen(i)} aria-label={`Enlarge photo ${i + 1}`} className="size-20 overflow-hidden rounded-lg border border-line bg-paper-2 hover:opacity-90">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={u} alt="" loading="lazy" className="h-full w-full object-cover" />
+          </button>
+          <ConfirmButton onConfirm={() => onRemove(u)} confirmLabel="Remove" disabled={busy} className="text-xs font-semibold text-gulal disabled:opacity-40">
+            Remove
+          </ConfirmButton>
+        </div>
+      ))}
+      {open !== null && (
+        <PhotoViewer
+          images={images}
+          start={open}
+          name={name}
+          copy={{ photoAlt: "Photo {n} from {name}", photoPrev: "Previous", photoNext: "Next", photoClose: "Close", photoCount: "{n} of {count}" }}
+          onClose={() => setOpen(null)}
+        />
+      )}
+    </div>
   );
 }

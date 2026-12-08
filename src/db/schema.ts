@@ -486,6 +486,8 @@ export const productReviews = pgTable(
     status: text("status").$type<"pending" | "approved" | "hidden">().notNull().default("pending"),
     hideReason: text("hide_reason"),
     pinned: boolean("pinned").notNull().default(false),
+    /** Up to 4 photo URLs on our own media host (shoppers: only under reviews/<their user id>/). */
+    images: jsonb("images").$type<string[]>().notNull().default([]),
     /** When the review was written (shopper) or received (WhatsApp etc.). Shown as the review date. */
     receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

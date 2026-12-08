@@ -60,5 +60,7 @@ export const LIMITS = {
   ticketUser: { name: "ticket-user", limit: 20, windowSec: 3600, shared: true },
   /** Product reviews written or edited per account. */
   reviewUser: { name: "review-user", limit: 10, windowSec: 3600, shared: true },
+  /** Review photo files uploaded per account (each photo is 2 files: big + small). */
+  reviewPhotoUser: { name: "review-photo-user", limit: 40, windowSec: 3600, shared: true },
   apiIp: { name: "api-ip", limit: 600, windowSec: 60 },
 } satisfies Record<string, Limit>;

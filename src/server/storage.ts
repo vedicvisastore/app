@@ -40,7 +40,7 @@ export function mediaKey(filename: string, responsive = false) {
   return responsive ? `${base}-1600.webp` : `${base}.${ext}`;
 }
 
-const RESPONSIVE_KEY = /^products\/\d{4}\/\d{2}\/[0-9a-f]{16}-1600\.webp$/;
+const RESPONSIVE_KEY = /^(products\/\d{4}\/\d{2}|reviews\/\d+)\/[0-9a-f]{16}-1600\.webp$/;
 /** Key of the 640 px copy for a key made by mediaKey(…, true); null for anything else. */
 export const smallKey = (key: string) => (RESPONSIVE_KEY.test(key) ? key.replace(/-1600\.webp$/, "-640.webp") : null);
 
@@ -67,6 +67,14 @@ export async function presignUpload(filename: string, contentType: string, respo
 
 export async function deleteMedia(publicUrl: string) {
   const r2 = env.r2();
+  // Local dev (no media host): files live in public/uploads.
+  if (!r2.publicUrl && !env.isProd && /^\/uploads\/[a-z0-9/_-]+\.[a-z0-9]{1,5}$/i.test(publicUrl) && !publicUrl.includes("..")) {
+    const { rm } = await import("node:fs/promises");
+    const key = publicUrl.slice("/uploads/".length);
+    const keys = [key, ...(smallKey(key) ? [smallKey(key)!] : [])];
+    await Promise.all(keys.map((k) => rm(`${process.cwd()}/public/uploads/${k}`, { force: true })));
+    return;
+  }
   if (!r2.publicUrl || !publicUrl.startsWith(r2.publicUrl + "/")) return;
   const key = publicUrl.slice(r2.publicUrl.length + 1);
   const bucket = mediaBucket();
@@ -78,3 +86,58 @@ export async function deleteMedia(publicUrl: string) {
 }
 
 export const isVideo = (url: string) => /\.(mp4|webm|mov)(\?|$)/i.test(url);
+
+// ── Shopper review photos ──
+// Shoppers never get presigned URLs: their photos always pass through our server (/api/review-photo), so the size,
+// type and owner are checked before anything is stored. Keys: reviews/<userId>/<random>-1600.webp (+ -640.webp beside
+// it), or reviews/<userId>/<random>.jpg from browsers that can't write WebP.
+
+/** Where stored media is served from: the R2 public URL, or /uploads in local dev. Empty = not set up. */
+export function mediaBase() {
+  const pub = env.r2().publicUrl;
+  if (pub) return pub;
+  return env.isProd ? "" : "/uploads";
+}
+
+export function reviewPhotoKey(userId: number, type: "image/webp" | "image/jpeg") {
+  const id = randomBytes(8).toString("hex");
+  return type === "image/webp" ? `reviews/${userId}/${id}-1600.webp` : `reviews/${userId}/${id}.jpg`;
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** True only for a photo stored by our review upload under this user's own prefix (never a foreign URL). */
+export function isOwnReviewPhoto(url: string, userId: number) {
+  const base = mediaBase();
+  if (!base) return false;
+  return new RegExp(`^${escapeRe(base)}/reviews/${userId}/[0-9a-f]{16}(-1600\\.webp|\\.jpg)$`).test(url);
+}
+
+/** True for any file on our own media host (admin-added review photos come from the admin upload). */
+export function isOwnMedia(url: string) {
+  const base = mediaBase();
+  if (!base || url.length > 300 || url.includes("..")) return false;
+  return new RegExp(`^${escapeRe(base)}/[a-z0-9][a-z0-9/_-]*\\.(webp|jpe?g|png|avif|gif)$`, "i").test(url);
+}
+
+/** Stores bytes under `key` (bound bucket on Workers, S3 API with keys, or public/uploads in dev) and returns the public URL. */
+export async function putMedia(key: string, bytes: Uint8Array, contentType: string) {
+  const headers = { "Content-Type": contentType, "Cache-Control": "public, max-age=31536000, immutable" };
+  const r2 = env.r2();
+  const bucket = mediaBucket();
+  if (bucket && r2.publicUrl) {
+    await bucket.put(key, bytes.slice().buffer as ArrayBuffer, { httpMetadata: { contentType, cacheControl: headers["Cache-Control"] } });
+    return `${r2.publicUrl}/${key}`;
+  }
+  if (env.r2Configured()) {
+    const client = new AwsClient({ accessKeyId: r2.accessKeyId, secretAccessKey: r2.secretAccessKey, service: "s3", region: "auto" });
+    const res = await client.fetch(`https://${r2.accountId}.r2.cloudflarestorage.com/${r2.bucket}/${key}`, { method: "PUT", body: bytes.slice().buffer as ArrayBuffer, headers });
+    if (!res.ok) throw new Error(`Storage refused the upload (${res.status}).`);
+    return `${r2.publicUrl}/${key}`;
+  }
+  if (env.isProd) throw new Error("Media storage isn't set up.");
+  const { mkdir, writeFile } = await import("node:fs/promises");
+  await mkdir(`${process.cwd()}/public/uploads/${key.split("/").slice(0, -1).join("/")}`, { recursive: true });
+  await writeFile(`${process.cwd()}/public/uploads/${key}`, bytes);
+  return `/uploads/${key}`;
+}
