@@ -1,110 +1,222 @@
-/* Product story (story.tsx): a calm band that reads like narration. Theme tokens only. Motion is CSS
-   scroll-driven: paragraphs rise into view one by one; a thread on the left fills as you read. Browsers without
-   scroll timelines, and anyone who prefers reduced motion, simply get the text as it is. */
+/* Product story (story.tsx): a warm card that reads like narration. Theme tokens only.
+   Wide screens: heading, reading time and a progress line on the left (sticky), the text on the right.
+   Motion is CSS scroll-driven: each sentence goes from a soft tone to full ink as it crosses the reading line
+   (a band a little below the middle of the screen) and stays inked. No support or reduced motion = plain text. */
 
 .vv-story {
-  padding-block: clamp(3rem, 9vw, 6.5rem);
-  background:
-    radial-gradient(60% 50% at 50% 0%, color-mix(in oklab, var(--color-gold) 14%, transparent), transparent 75%),
-    linear-gradient(to bottom, color-mix(in oklab, var(--color-gold) 6%, var(--color-paper)), var(--color-paper));
+  --vv-story-bg: color-mix(in oklab, var(--color-gold) 9%, var(--color-paper));
+  --vv-story-soft: color-mix(in oklab, var(--color-ink) 48%, var(--vv-story-bg));
+  timeline-scope: --vv-story-read;
 }
-.vv-story-col {
+
+.vv-story-card {
   position: relative;
-  max-width: 40rem;
-  margin-inline: auto;
-  padding-inline: var(--gutter);
-  color: var(--color-ink-2, var(--color-ink));
-  font-size: 1.1875rem; /* 19px: easy reading on phones */
-  line-height: 1.85;
-}
-@media (min-width: 640px) {
-  .vv-story-col { font-size: 1.3125rem; line-height: 1.9; }
-}
-.vv-story-col h2,
-.vv-story-col h3 { color: var(--color-ink); }
-
-.vv-story-mark {
-  display: block;
-  width: 2.25rem;
-  margin: 0.9rem auto 0;
-  color: var(--color-gold);
+  border-radius: var(--radius-card, 1.25rem);
+  background:
+    radial-gradient(70% 60% at 0% 0%, color-mix(in oklab, var(--color-gold) 10%, transparent), transparent 70%),
+    var(--vv-story-bg);
+  border: 1px solid color-mix(in oklab, var(--color-gold) 24%, transparent);
+  padding: 1.75rem 1.25rem 2rem;
 }
 
-/* The opening paragraph: a little larger, with a drop cap in the display face. */
-.vv-story-lead { color: var(--color-ink); }
-.vv-story-lead::first-letter {
-  float: left;
-  font-family: var(--font-display);
-  font-size: 3.6em;
-  line-height: 0.8;
-  padding: 0.12em 0.12em 0 0;
+/* ---- Heading column ---- */
+.vv-story-kicker {
+  font-size: 1.375rem;
+  line-height: 1.2;
   color: var(--color-gulal);
 }
+.vv-story-title {
+  margin-top: 0.35rem;
+  font-size: clamp(1.6rem, 1.3rem + 1.2vw, 2.4rem);
+  line-height: 1.12;
+  color: var(--color-ink);
+  max-width: 22ch;
+}
+.vv-story-meta {
+  margin-top: 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--color-ink-2, var(--color-ink));
+}
+.vv-story-meta svg { color: var(--color-gold); }
+
+/* Progress line: shown with the sticky heading only (wide screens). */
+.vv-story-progress { display: none; }
+
+/* ---- Narration ---- */
+.vv-story-text {
+  margin-top: 1.5rem;
+  max-width: 36rem;
+  font-size: 1.125rem; /* 18px on phones */
+  line-height: 1.8;
+  color: var(--color-ink);
+  view-timeline: --vv-story-read block;
+  view-timeline-inset: 52% 40%;
+}
+.vv-story-text p + p,
+.vv-story-text p + ul,
+.vv-story-text ul + p,
+.vv-story-rest > p:first-child,
+.vv-story-rest > ul:first-child { margin-top: 1.15em; }
+
+/* The narrator's first words */
+.vv-story-open {
+  display: block;
+  margin-bottom: 0.55rem;
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  line-height: 1.22;
+  letter-spacing: var(--tracking-display, 0);
+  text-wrap: balance;
+}
+
+.vv-story-sub {
+  margin-top: 1.9em;
+  max-width: none;
+  font-size: 1.35rem;
+  line-height: 1.25;
+  color: var(--color-ink);
+}
+.vv-story-sub::before {
+  content: "";
+  display: block;
+  width: 1.75rem;
+  height: 2px;
+  margin-bottom: 0.7rem;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--color-gold), var(--color-gulal));
+}
+.vv-story-sub + p { margin-top: 0.6em; }
 
 .vv-story-list { list-style: none; padding: 0; }
 .vv-story-list li { position: relative; padding-left: 1.4em; }
+.vv-story-list li + li { margin-top: 0.4em; }
 .vv-story-list li::before {
   content: "";
   position: absolute;
   left: 0.2em;
-  top: 0.8em;
-  width: 0.45em;
-  height: 0.45em;
+  top: 0.75em;
+  width: 0.42em;
+  height: 0.42em;
   border-radius: 999px;
   background: var(--color-gold);
 }
 
-/* A short closing flourish */
+/* Closing mark: hairline, small gold diamond, hairline */
 .vv-story-end {
-  width: 4rem;
-  height: 2px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, transparent, var(--color-gold), var(--color-gulal), var(--color-peacock), transparent);
+  margin-top: 2.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: 12rem;
+}
+.vv-story-end > span { flex: 1; height: 1px; background: color-mix(in oklab, var(--color-gold) 45%, transparent); }
+.vv-story-end > i { flex: none; width: 0.45rem; height: 0.45rem; transform: rotate(45deg); background: linear-gradient(135deg, var(--color-gold), var(--color-gulal)); }
+
+/* ---- Keep Reading (phones and tablets) ---- */
+.vv-story-rest:focus { outline: none; }
+.vv-story-rest:not([data-open]) { display: none; }
+.vv-story-more {
+  margin-top: 1.4rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  padding: 0 1.15rem;
+  border-radius: var(--radius-button, 999px);
+  border: 1px solid color-mix(in oklab, var(--color-royal) 30%, transparent);
+  background: var(--color-paper);
+  color: var(--color-royal);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.vv-story-more:hover { border-color: var(--color-royal); }
+.vv-story-more:focus-visible { outline: 2px solid var(--color-royal); outline-offset: 3px; }
+
+@media (min-width: 640px) {
+  .vv-story-card { padding: 2.5rem 2.5rem 2.75rem; }
+  .vv-story-text { font-size: 1.1875rem; }
+  .vv-story-open { font-size: 1.8rem; }
 }
 
-/* The thread: a hairline down the left of the column (wider screens), filled as the story is read. */
-.vv-story-thread { display: none; }
-@media (min-width: 900px) {
-  .vv-story-thread {
-    display: block;
-    position: absolute;
-    top: 0.5rem;
-    bottom: 0.5rem;
-    left: calc(var(--gutter) - 2.25rem);
-    width: 2px;
-    border-radius: 2px;
-    background: color-mix(in oklab, var(--color-gold) 25%, transparent);
-    overflow: hidden;
+/* ---- Wide screens: two columns, sticky heading, everything shown ---- */
+@media (min-width: 1024px) {
+  .vv-story-card {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+    column-gap: clamp(3rem, 6vw, 6.5rem);
+    padding: clamp(3rem, 5vw, 5rem);
   }
-  .vv-story-thread::after {
-    content: "";
+  .vv-story-head {
+    position: sticky;
+    top: calc(var(--vv-story-top, 176px) + 2.5rem); /* below the sticky header */
+    align-self: start;
+  }
+  .vv-story-progress {
+    display: block;
+    position: relative;
+    margin-top: 1.5rem;
+    width: min(100%, 15rem);
+    height: 2px;
+    border-radius: 2px;
+    overflow: hidden;
+    background: color-mix(in oklab, var(--color-gold) 28%, transparent);
+  }
+  .vv-story-progress > span {
     position: absolute;
     inset: 0;
-    background: linear-gradient(var(--color-gold), var(--color-gulal));
-    transform-origin: top;
+    background: linear-gradient(90deg, var(--color-gold), var(--color-gulal));
+    transform-origin: left;
+    transform: scaleX(0);
   }
+  .vv-story-text {
+    margin-top: 0;
+    font-size: 1.3125rem; /* 21px */
+    line-height: 1.75;
+  }
+  .vv-story-open { font-size: 2.1rem; }
+  .vv-story-sub { font-size: 1.6rem; }
+}
+/* Without scroll timelines the progress line would sit empty forever: hide it. */
+@supports not (animation-timeline: view()) {
+  .vv-story-progress { display: none !important; }
 }
 
+/* Wide screens show the whole story and never the button. */
+@media (min-width: 1024px) {
+  .vv-story-rest:not([data-open]) { display: block; }
+  .vv-story-more { display: none; }
+}
+
+/* ---- Narration motion ---- */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    .vv-story-line {
-      animation: vv-story-in linear both;
-      animation-timeline: view();
-      animation-range: entry 5% cover 28%;
+    .vv-story-text .vv-s {
+      animation: vv-story-ink linear both;
+      animation-timeline: view(block 52% 40%);
+      animation-range: cover 0% cover 100%;
     }
-    .vv-story { view-timeline: --vv-story block; }
-    .vv-story-thread::after {
+    .vv-story-progress > span {
       animation: vv-story-fill linear both;
-      animation-timeline: --vv-story;
-      animation-range: cover 25% cover 85%;
+      animation-timeline: --vv-story-read;
+      animation-range: cover 0% cover 100%;
     }
   }
+  @media (prefers-reduced-motion: reduce) {
+    .vv-story-progress { display: none !important; }
+  }
 }
-@keyframes vv-story-in {
-  from { opacity: 0; transform: translateY(22px); }
-  to { opacity: 1; transform: none; filter: none; }
+@keyframes vv-story-ink {
+  from { color: var(--vv-story-soft); }
+  to { color: var(--color-ink); }
 }
 @keyframes vv-story-fill {
-  from { transform: scaleY(0); }
-  to { transform: scaleY(1); }
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
 }
