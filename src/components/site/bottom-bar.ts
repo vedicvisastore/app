@@ -30,15 +30,19 @@ export function useRegisterBuyBar(active: boolean) {
 const SPACE = "calc(64px + env(safe-area-inset-bottom, 0px))";
 let holders = 0;
 /** While mounted (and `on`), phones keep room at the bottom of the page for a fixed bar. */
+// phone.css already reserves the room before JS runs (no late layout shift); with no bar on the page we set 0.
 export function useBottomSpace(on: boolean) {
   useEffect(() => {
-    if (!on) return;
     const root = document.documentElement;
+    if (!on) {
+      if (!holders) root.style.setProperty("--vv-bottom-bar", "0px");
+      return;
+    }
     holders++;
     root.style.setProperty("--vv-bottom-bar", SPACE);
     return () => {
       holders--;
-      if (!holders) root.style.removeProperty("--vv-bottom-bar");
+      if (!holders) root.style.setProperty("--vv-bottom-bar", "0px");
     };
   }, [on]);
 }

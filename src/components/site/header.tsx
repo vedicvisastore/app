@@ -44,6 +44,7 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
   const menuBtn = useRef<HTMLButtonElement>(null);
   const closeBtn = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
+  const drawerRef = useRef<HTMLElement>(null);
   const buyBar = useBuyBarOnPage();
   const hideTabs = /^\/(checkout|login)(\/|$)/.test(pathname) || (pathname.startsWith("/p/") && buyBar);
   useBottomSpace(!hideTabs);
@@ -60,7 +61,25 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
   }, [cart.count]);
   useEffect(() => {
     if (!menu) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") return setMenu(false);
+      if (e.key !== "Tab") return;
+      // Keep Tab inside the open phone menu (it is a modal dialog).
+      const box = drawerRef.current;
+      if (!box) return;
+      const items = [...box.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input, [tabindex]:not([tabindex="-1"])')].filter((el) => el.offsetParent !== null);
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const at = document.activeElement;
+      if (e.shiftKey && (at === first || !box.contains(at))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (at === last || !box.contains(at))) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [menu]);
@@ -328,9 +347,10 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
       )}
 
       {/* Phone menu (built from `nav`): set tiles + categories, Explore rows (new, deals, pages, about), Help rows, account */}
-      <div className={cn("fixed inset-0 z-[400] overflow-hidden lg:hidden", !menu && "pointer-events-none invisible")} role="dialog" aria-modal="true" aria-label="Menu" aria-hidden={!menu} inert={!menu}>
+      <div className={cn("fixed inset-0 z-[400] overflow-hidden lg:hidden", !menu && "pointer-events-none invisible")} role="dialog" aria-modal="true" aria-label={copy.menuTitle} aria-hidden={!menu} inert={!menu}>
         <div className={cn("absolute inset-0 bg-shyam/45 backdrop-blur-[2px] transition-opacity", menu ? "opacity-100" : "opacity-0")} onClick={() => setMenu(false)} />
         <nav
+          ref={drawerRef}
           className={cn(
             "vv-drawer absolute inset-y-0 left-0 flex w-[88%] max-w-sm flex-col overflow-y-auto bg-paper pb-[calc(env(safe-area-inset-bottom,0px)+1.25rem)] shadow-float transition-transform duration-[var(--dur-long)] ease-[var(--ease-out)]",
             menu ? "translate-x-0" : "-translate-x-full",
@@ -527,11 +547,14 @@ function QuickNavLive({ items, pathname }: { items: QuickItem[]; pathname: strin
 function QuickNav({ items, here }: { items: QuickItem[]; here: string }) {
   const ref = useRef<HTMLUListElement>(null);
   useEffect(() => {
-    ref.current?.querySelector<HTMLElement>("[aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "center", behavior: "instant" as ScrollBehavior });
+    // Sideways only: scrollIntoView could also move the page.
+    const r = ref.current;
+    const chip = r?.querySelector<HTMLElement>("[aria-current=page]");
+    if (r && chip) r.scrollLeft = chip.offsetLeft - (r.clientWidth - chip.offsetWidth) / 2;
   }, [here]);
   return (
     <nav className="border-b border-line bg-paper lg:hidden" aria-label="Quick links" data-s="menu.phone">
-      <ul ref={ref} className="no-scrollbar flex snap-x scroll-px-[var(--gutter)] gap-2 overflow-x-auto px-[var(--gutter)] py-2">
+      <ul ref={ref} className="no-scrollbar relative flex snap-x scroll-px-[var(--gutter)] gap-2 overflow-x-auto px-[var(--gutter)] py-2">
         {items.map((l) => {
           const on = here === l.href;
           return (

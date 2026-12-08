@@ -1,7 +1,9 @@
 /* Phone first (most shoppers are on phones). Below 1024px a fixed bar sits at the bottom (tab bar, or the buy bar on
    product pages); --vv-bottom-bar (set by src/components/site/bottom-bar.ts) keeps room for it under the page. */
+/* Room for the tab bar from the first paint (no late layout shift); bottom-bar.ts sets 0px on pages without a bar. */
 @media (max-width: 1023.98px) {
-  body { padding-bottom: var(--vv-bottom-bar, 0px); }
+  :root { --vv-bottom-bar: calc(64px + env(safe-area-inset-bottom, 0px)); }
+  body { padding-bottom: var(--vv-bottom-bar); }
 }
 @media (min-width: 1024px) {
   :root { --vv-bottom-bar: 0px !important; }
@@ -34,10 +36,9 @@
   .home-page .home-box-rail { gap: 1rem; }
   /* "What devotees are buying": two rows you swipe sideways instead of a long column of cards */
   .home-page .home-essentials-grid {
-    grid-template-columns: none;
-    grid-template-rows: repeat(2, auto);
-    grid-auto-flow: column;
-    grid-auto-columns: 44%;
+    /* Two rows read left to right in ranking order: 1 2 3 … on top, the rest below. */
+    grid-template-columns: repeat(var(--rail-cols, 6), 44%);
+    grid-auto-flow: row;
     column-gap: 0.875rem;
     row-gap: 1.75rem;
     overflow-x: auto;

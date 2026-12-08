@@ -150,7 +150,7 @@ export default async function Home() {
                 {fmt(c.essentialsLink, { count: singles.length })}
               </Link>
             </div>
-            <div className="home-essentials-grid mt-16 grid grid-cols-2 gap-x-[var(--gap-columns)] gap-y-14 md:grid-cols-3 lg:grid-cols-4">
+            <div style={{ ["--rail-cols" as string]: Math.ceil(essentials.length / 2) }} className="home-essentials-grid mt-16 grid grid-cols-2 gap-x-[var(--gap-columns)] gap-y-14 md:grid-cols-3 lg:grid-cols-4">
               {essentials.map((p) => (
                 <ProductCard key={p.id} p={p} />
               ))}

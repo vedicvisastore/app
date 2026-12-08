@@ -21,7 +21,7 @@ export function Footer({ settings, categories = [], sets = [], copy, logo = "/br
     <footer className="on-dark relative overflow-hidden" data-s="footer">
       <Rangoli spin className="absolute -right-24 -bottom-24 size-80 text-gold opacity-[0.07] sm:size-[26rem]" />
       <OrnamentDivider kind="diya" className="footer-ornament" />
-      <Container className="relative grid gap-x-[var(--gap-columns)] gap-y-8 pt-12 pb-4 lg:grid-cols-12 lg:gap-y-12 lg:pt-20 lg:pb-12">
+      <Container className="relative grid gap-x-[var(--gap-columns)] gap-y-8 pt-12 pb-0 lg:grid-cols-12 lg:gap-y-12 lg:pt-20 lg:pb-12">
         <div className="flex items-start gap-5 lg:col-span-5">
           <Image src={logo} data-vv-img="brand.logoRound" alt="VedicVisa" width={512} height={512} className="size-20 shrink-0 rounded-full sm:size-24" />
           <div className="min-w-0">

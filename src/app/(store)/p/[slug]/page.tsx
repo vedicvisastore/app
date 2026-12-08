@@ -17,6 +17,7 @@ import { VideoSection } from "@/components/product/video-embeds";
 import { socialUrl } from "@/lib/settings-defaults";
 import { api } from "@/server/caller";
 import { BuyBox } from "./buy-box";
+import { ProductSectionNav } from "@/components/product/section-nav";
 import { SaleCountdown } from "@/components/product/sale-ends";
 import { fmt } from "@/content/defaults";
 import { getSite } from "@/server/site-config";
@@ -98,7 +99,7 @@ export default async function ProductPage({ params }: { params: Params }) {
                 {!p.upcoming && <SaleCountdown at={p.saleEndsAt} />}
                 {saving > 0 && <p className="mt-1 text-sm font-normal text-mor">Worth {inr(p.worth)} if bought separately, box included. You save {inr(saving)}.</p>}
               </div>
-              <BuyBox productId={p.id} available={p.available} name={p.name} upcoming={p.upcoming ? launchLabel(p.launchAt) : null} instagram={socialUrl("instagram", settings.instagram)} />
+              <BuyBox productId={p.id} available={p.available} name={p.name} price={p.price} mrp={p.mrp} upcoming={p.upcoming ? launchLabel(p.launchAt) : null} instagram={socialUrl("instagram", settings.instagram)} />
             </>
           )}
 
@@ -117,7 +118,7 @@ export default async function ProductPage({ params }: { params: Params }) {
           </div>
 
           {p.description && (
-            <div className="mt-8">
+            <div id="details" className="mt-8">
               <h2 className="font-sans text-lg font-bold">{p.kind === "bundle" ? c.aboutBox : c.aboutProduct}</h2>
               <div className="mt-3">
                 <ReadMore more={c.readMore} less={c.readLess}>
@@ -143,6 +144,19 @@ export default async function ProductPage({ params }: { params: Params }) {
           )}
         </div>
       </Container>
+
+      {/* Phones: jump chips to each part of a long page (only parts that are on it) */}
+      <ProductSectionNav
+        items={[
+          ...(p.description ? [{ id: "details", label: content.nav.jumpDetails }] : []),
+          ...(p.components.length ? [{ id: "contents", label: content.nav.jumpInside }] : []),
+          ...(p.videos.length ? [{ id: "videos", label: content.nav.jumpVideos }] : []),
+          ...(p.story?.trim() ? [{ id: "product-story-title", label: content.nav.jumpStory }] : []),
+          { id: "reviews", label: content.nav.jumpReviews },
+          ...(p.faqs.length ? [{ id: "faqs", label: content.nav.jumpQuestions }] : []),
+          ...(related.length ? [{ id: "related", label: content.nav.jumpRelated }] : []),
+        ]}
+      />
 
       {p.components.length > 0 && (
         <section className="pt-[var(--section-gap)]" aria-labelledby="contents" data-tint="gold">

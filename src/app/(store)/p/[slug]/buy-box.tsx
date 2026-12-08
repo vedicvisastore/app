@@ -29,9 +29,22 @@ export function BuyBox({ productId, available, name, upcoming, instagram, price,
   useEffect(() => {
     const el = buttons.current;
     if (!el || !buyable) return;
-    const io = new IntersectionObserver(([e]) => setOffscreen(!e.isIntersecting), { rootMargin: "0px 0px -64px 0px" });
-    io.observe(el);
-    return () => io.disconnect();
+    // Only "scrolled past" counts (buttons gone up under the header); buttons still below the fold keep the tab bar.
+    // A scroll listener, not an IntersectionObserver: a fast jump from below the fold to above it crosses no threshold.
+    let raf = 0;
+    const check = () => setOffscreen(el.getBoundingClientRect().bottom < 64);
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(check);
+    };
+    check();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
   }, [buyable]);
 
   if (upcoming)
