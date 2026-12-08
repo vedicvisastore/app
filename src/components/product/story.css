@@ -65,7 +65,6 @@
 .vv-story-text ul + p,
 .vv-story-rest > p:first-child,
 .vv-story-rest > ul:first-child { margin-top: 1.15em; }
-.vv-story-text > :first-child { margin-top: 0; }
 
 /* The narrator's first words */
 .vv-story-open {
@@ -94,6 +93,7 @@
 }
 .vv-story-sub + p,
 .vv-story-sub + ul { margin-top: 0.6em; }
+.vv-story-text > :first-child { margin-top: 0; }
 
 .vv-story-list { list-style: none; padding: 0; }
 .vv-story-list li { position: relative; padding-left: 1.4em; }
