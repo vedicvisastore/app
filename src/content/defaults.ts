@@ -42,6 +42,7 @@ export const CONTENT_GROUPS = [
       accountButton: { label: "Phone menu: account button (logged in)", value: "Your Account and Orders" },
       loginButton: { label: "Phone menu: log in button", value: "Log In" },
       menuTitle: { label: "Phone menu: name read out by screen readers", value: "Menu" },
+      jumpLabel: { label: "Product page jump links: name read out by screen readers", value: "On This Page" },
       jumpDetails: { label: "Product page jump links (phones): details", value: "Details" },
       jumpInside: { label: "Product page jump links: what's inside", value: "What's Inside" },
       jumpVideos: { label: "Product page jump links: videos", value: "Videos" },

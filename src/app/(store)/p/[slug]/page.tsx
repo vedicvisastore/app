@@ -147,6 +147,7 @@ export default async function ProductPage({ params }: { params: Params }) {
 
       {/* Phones: jump chips to each part of a long page (only parts that are on it) */}
       <ProductSectionNav
+        label={content.nav.jumpLabel}
         items={[
           ...(p.description ? [{ id: "details", label: content.nav.jumpDetails }] : []),
           ...(p.components.length ? [{ id: "contents", label: content.nav.jumpInside }] : []),

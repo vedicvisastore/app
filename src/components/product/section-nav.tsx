@@ -9,7 +9,7 @@ export type SectionLink = { id: string; label: string };
  * header once the buy area has scrolled away, so a long product page is easy to move around in.
  * The chip of the section you are reading is filled. Sections missing from the page are left out.
  */
-export function ProductSectionNav({ items }: { items: SectionLink[] }) {
+export function ProductSectionNav({ items, label }: { items: SectionLink[]; label: string }) {
   const [links, setLinks] = useState(items);
   const [here, setHere] = useState<string | null>(null);
   const row = useRef<HTMLUListElement>(null);
@@ -58,7 +58,7 @@ export function ProductSectionNav({ items }: { items: SectionLink[] }) {
   };
 
   return (
-    <nav className="sticky top-16 z-[200] mt-6 border-y border-line bg-paper/95 backdrop-blur-md lg:hidden" aria-label="On this page" data-s="product.sections">
+    <nav className="sticky top-16 z-[200] mt-6 border-y border-line bg-paper/95 backdrop-blur-md lg:hidden" aria-label={label} data-s="product.sections">
       <ul ref={row} className="no-scrollbar relative flex gap-2 overflow-x-auto scroll-px-[var(--gutter)] px-[var(--gutter)] py-2">
         {links.map((l) => (
           <li key={l.id} className="shrink-0">
