@@ -25,7 +25,7 @@ export function Stars({ value, className, size = "size-4" }: { value: number; cl
   );
 }
 
-/** "★★★★☆ 4.3 (12)": the small line on cards and next to the product name. */
+/** "★★★★☆ 4.3" (no review count, owner): the small line on cards and next to the product name. */
 export function RatingLine({ average, count, className, label }: { average: number; count: number; className?: string; label?: string }) {
   const copy = useContent().reviews;
   const rating = ratingText(average);
@@ -35,8 +35,7 @@ export function RatingLine({ average, count, className, label }: { average: numb
       <span className="font-bold text-ink" aria-hidden>
         {rating}
       </span>
-      <span aria-hidden>({label ?? count})</span>
-      <span className="sr-only">{count === 1 ? fmt(copy.ratedSrOne, { rating }) : fmt(copy.ratedSr, { rating, count })}</span>
+      <span className="sr-only">{fmt(copy.ratedSr, { rating })}</span>
     </span>
   );
 }

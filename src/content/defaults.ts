@@ -429,7 +429,7 @@ export const CONTENT_GROUPS = [
       oneStar: { label: "Screen readers: one star", value: "1 star" },
       manyStars: { label: "Screen readers: several stars", value: "{count} stars" },
       outOfFive: { label: "Screen readers: a review's stars", value: "{rating} out of 5 stars" },
-      ratedSr: { label: "Screen readers: rating on cards and near the name", value: "Rated {rating} out of 5 from {count} reviews" },
+      ratedSr: { label: "Screen readers: rating on cards and near the name", value: "Rated {rating} out of 5" },
       ratedSrOne: { label: "Screen readers: rating on cards and near the name (one review)", value: "Rated {rating} out of 5 from 1 review" },
       breakdown: { label: "Screen readers: the star bars", value: "Ratings breakdown" },
       withStars: { label: "Screen readers: one star bar", value: "{count} with {stars}" },

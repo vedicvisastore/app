@@ -63,12 +63,8 @@ export function ProductReviews({ productId, slug, initial }: { productId: number
               <h2 id="reviews-title">{copy.title}</h2>
               <div className="mt-4 flex items-center gap-4">
                 <p className="font-display text-5xl leading-none text-ink">{ratingText(initial.average)}</p>
-                <div>
-                  <Stars value={initial.average} size="size-5" />
-                  <p className="mt-1 text-sm text-ink-soft">{initial.count === 1 ? copy.basedOnOne : fmt(copy.basedOn, { count: initial.count })}</p>
-                </div>
+                <Stars value={initial.average} size="size-6" />
               </div>
-              <Histogram histogram={initial.histogram} count={initial.count} copy={copy} />
               <div className="mt-5">{write}</div>
             </div>
             <div>
@@ -90,40 +86,9 @@ export function ProductReviews({ productId, slug, initial }: { productId: number
   );
 }
 
-function Histogram({ histogram, count, copy }: { histogram: number[]; count: number; copy: Copy }) {
-  return (
-    <ul className="mt-5 space-y-1.5" aria-label={copy.breakdown}>
-      {[5, 4, 3, 2, 1].map((s) => {
-        const n = histogram[s - 1];
-        return (
-          <li key={s} className="flex items-center gap-3 text-sm">
-            <span className="inline-flex w-8 items-center gap-1 text-ink-soft">
-              {s} <Star className="size-3.5 fill-gold text-gold" aria-hidden />
-            </span>
-            <span className="h-2 flex-1 overflow-hidden rounded-full bg-paper-2" aria-hidden>
-              <span className="block h-full rounded-full bg-gold" style={{ width: `${count ? (n / count) * 100 : 0}%` }} />
-            </span>
-            <span className="w-8 text-right text-ink-mute">
-              <span aria-hidden>{n}</span>
-              <span className="sr-only">{fmt(copy.withStars, { count: n, stars: starsText(s, copy) })}</span>
-            </span>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
 function sourceTag(source: ReviewSource, verified: boolean, copy: Copy) {
-  if (source === "shopper") return verified ? { text: copy.verified, verified: true } : null;
-  const via: Partial<Record<ReviewSource, string>> = {
-    whatsapp: copy.viaWhatsapp,
-    instagram: copy.viaInstagram,
-    in_person: copy.viaInPerson,
-    phone: copy.viaPhone,
-    other: copy.viaOther,
-  };
-  return via[source] ? { text: via[source]!, verified: false } : null;
+  // Owner: shoppers see only "Verified Buyer"; where other feedback came from (WhatsApp, call…) stays in admin.
+  return source === "shopper" && verified ? { text: copy.verified, verified: true } : null;
 }
 
 function ReviewItem({ r, copy }: { r: PublicReview; copy: Copy }) {
