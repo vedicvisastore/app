@@ -22,8 +22,10 @@ export function BuyBox({ productId, available, name, upcoming, instagram, price,
   // Phones: when the buttons below scroll out of view, a buy bar takes the place of the bottom tab bar.
   const buttons = useRef<HTMLDivElement>(null);
   const [offscreen, setOffscreen] = useState(false);
-  useRegisterBuyBar(buyable);
-  useBottomSpace(buyable);
+  // The buy bar swaps in for the tab bar only while it is actually showing (no flash, no empty gap before that).
+  const barUp = buyable && offscreen;
+  useRegisterBuyBar(barUp);
+  useBottomSpace(barUp);
   useEffect(() => {
     const el = buttons.current;
     if (!el || !buyable) return;
@@ -100,9 +102,9 @@ export function BuyBox({ productId, available, name, upcoming, instagram, price,
 
       <div
         className="vv-buybar fixed inset-x-0 bottom-0 z-[340] border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_20px_-12px_rgb(0_0_0/0.25)] backdrop-blur-md lg:hidden"
-        data-shown={offscreen}
-        aria-hidden={!offscreen}
-        inert={!offscreen}
+        data-shown={barUp}
+        aria-hidden={!barUp}
+        inert={!barUp}
       >
         <div className="wrap flex h-16 items-center gap-3">
           <div className="min-w-0 flex-1">

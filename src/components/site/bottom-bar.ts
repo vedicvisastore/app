@@ -1,7 +1,7 @@
 "use client";
 /**
  * Phones get one fixed bar at the bottom: the tab bar (Home, Shop, Search, Cart, Account), or on a product page
- * the buy bar instead. This tiny store says whether a buy bar is on the page, and `useBottomSpace` reserves room
+ * the buy bar instead while it is showing (after the in-page buttons scroll away). This tiny store says whether a buy bar is up, and `useBottomSpace` reserves room
  * under the page (CSS var --vv-bottom-bar, read by body padding and the helper chat launcher).
  */
 import { useEffect, useSyncExternalStore } from "react";

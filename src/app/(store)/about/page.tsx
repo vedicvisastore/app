@@ -10,7 +10,7 @@ export default async function About() {
   const c = site.content.about;
   return (
     <Container className="grid items-center gap-12 pt-14 md:grid-cols-2">
-      <div className="arch-frame mx-auto w-full max-w-[380px]">
+      <div className="arch-frame mx-auto w-[62%] max-w-[380px] sm:w-full">
         <div className="arch relative aspect-[4/5] overflow-hidden">
           <Image src={site.images["about.art"]} data-vv-img="about.art" alt="" fill className="object-cover" sizes="380px" />
         </div>

@@ -142,6 +142,8 @@ export const BLOCKS = {
   ribbon: { label: "Top ribbon", group: "Header and footer", selector: S("ribbon"), props: ["bg", "text", "bodyFont"] },
   header: { label: "Header (logo row)", group: "Header and footer", selector: S("header"), props: ["bg"] },
   menu: { label: "Menu bar", group: "Header and footer", selector: S("menu"), props: ["bg", "text", "bodyFont"] },
+  "menu.phone": { label: "Phone quick links (under the header)", group: "Header and footer", selector: S("menu.phone"), props: ["bg", "text", "bodyFont"] },
+  tabbar: { label: "Phone bottom bar", group: "Header and footer", selector: S("tabbar"), props: ["bg", "text"] },
   footer: { label: "Footer", group: "Header and footer", selector: S("footer"), props: ["bg", "text", "heading", "headingFont"] },
   "home.banner": { label: "Home banner", group: "Home page", selector: S("home.banner"), props: ["text", "heading", "headingFont"] , page: "/" },
   "home.picks": { label: "Bestsellers and offers", group: "Home page", selector: S("home.picks"), props: ["bg", "heading", "headingFont"] , page: "/" },

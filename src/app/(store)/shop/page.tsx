@@ -83,8 +83,8 @@ export default async function Shop({ searchParams }: { searchParams: SP }) {
           <p className="text-sm text-ink-soft">
             {list.length} {list.length === 1 ? "product" : "products"}
           </p>
-          <div className="flex items-center gap-4">
-            <Link href={href({ stock: sp.stock === "1" ? undefined : "1" })} className="flex items-center gap-2 text-sm text-ink-soft" role="switch" aria-checked={sp.stock === "1"}>
+          <div className="flex items-center gap-3 sm:gap-4">
+            <Link href={href({ stock: sp.stock === "1" ? undefined : "1" })} className="flex min-h-11 items-center gap-2 text-sm whitespace-nowrap text-ink-soft" role="switch" aria-checked={sp.stock === "1"}>
               <span className={cn("relative h-5 w-9 rounded-full transition-colors", sp.stock === "1" ? "bg-mor" : "bg-line-strong")}>
                 <span className={cn("absolute top-0.5 left-0.5 size-4 rounded-full bg-white transition-transform duration-[var(--dur-short)]", sp.stock === "1" && "translate-x-4")} />
               </span>
@@ -105,7 +105,7 @@ export default async function Shop({ searchParams }: { searchParams: SP }) {
             </ButtonLink>
           </div>
         ) : (
-          <div className="mt-12 grid grid-cols-2 gap-x-[var(--gap-columns)] gap-y-14 md:grid-cols-3 lg:grid-cols-4">
+          <div className="mt-6 grid grid-cols-2 gap-x-[var(--gap-columns)] gap-y-9 sm:mt-12 sm:gap-y-14 md:grid-cols-3 lg:grid-cols-4">
             {list.map((p, i) => (
               <ProductCard key={p.id} p={p} priority={i < 4} />
             ))}

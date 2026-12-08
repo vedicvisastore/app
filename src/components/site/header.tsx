@@ -38,6 +38,9 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
   const [q, setQ] = useState("");
   const [bump, setBump] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
+  const menuBtn = useRef<HTMLButtonElement>(null);
+  const closeBtn = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
   const buyBar = useBuyBarOnPage();
   const hideTabs = /^\/(checkout|login)(\/|$)/.test(pathname) || (pathname.startsWith("/p/") && buyBar);
   useBottomSpace(!hideTabs);
@@ -57,6 +60,12 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  }, [menu]);
+  // Phone menu focus: into the menu when it opens, back to the menu button when it closes.
+  useEffect(() => {
+    if (menu) requestAnimationFrame(() => closeBtn.current?.focus({ preventScroll: true }));
+    else if (wasOpen.current) menuBtn.current?.focus({ preventScroll: true });
+    wasOpen.current = menu;
   }, [menu]);
   useEffect(() => {
     document.body.style.overflow = menu ? "hidden" : "";
@@ -149,7 +158,7 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
         {/* Top row: search · logo (centre) · account and cart */}
         <div className="wrap grid h-16 grid-cols-[1fr_auto_1fr] items-center gap-3 sm:h-[92px] lg:h-[120px]">
           <div className="flex items-center gap-1">
-            <button className={cn(iconBtn, "-ml-2 lg:hidden")} onClick={() => setMenu(true)} aria-label="Open menu" aria-expanded={menu}>
+            <button ref={menuBtn} className={cn(iconBtn, "-ml-2 lg:hidden")} onClick={() => setMenu(true)} aria-label="Open menu" aria-expanded={menu}>
               <Menu className="size-5" />
             </button>
             <button className={cn(iconBtn, "lg:hidden")} onClick={() => setSearch((s) => !s)} aria-label="Search" aria-expanded={search}>
@@ -314,7 +323,7 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
       )}
 
       {/* Phone menu (built from `nav`): set tiles + categories, Explore rows (new, deals, pages, about), Help rows, account */}
-      <div className={cn("fixed inset-0 z-[400] overflow-hidden lg:hidden", !menu && "pointer-events-none invisible")} aria-hidden={!menu}>
+      <div className={cn("fixed inset-0 z-[400] overflow-hidden lg:hidden", !menu && "pointer-events-none invisible")} role="dialog" aria-modal="true" aria-label="Menu" aria-hidden={!menu} inert={!menu}>
         <div className={cn("absolute inset-0 bg-shyam/45 backdrop-blur-[2px] transition-opacity", menu ? "opacity-100" : "opacity-0")} onClick={() => setMenu(false)} />
         <nav
           className={cn(
@@ -328,7 +337,7 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
           <div className="vv-drawer-top relative px-4 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] pb-4">
             <div className="mb-3 flex items-center justify-between">
               <Image src={logo} data-vv-img="brand.logo" alt="VedicVisa" width={900} height={591} className="h-12 w-auto" />
-              <button onClick={() => setMenu(false)} className="grid size-10 place-items-center rounded-full bg-paper/80 shadow-lift" aria-label="Close menu">
+              <button ref={closeBtn} onClick={() => setMenu(false)} className="grid size-10 place-items-center rounded-full bg-paper/80 shadow-lift" aria-label="Close menu">
                 <X className="size-5" />
               </button>
             </div>
