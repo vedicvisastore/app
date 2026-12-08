@@ -4,7 +4,7 @@
  */
 import { and, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import type { DB } from "@/db/connect";
-import { bundleItems, festivals, orderItems, orders, productReviews, products, type ProductReview } from "@/db/schema";
+import { bundleItems, orderItems, orders, productReviews, products, type ProductReview } from "@/db/schema";
 import {
   BOUGHT_STATUSES,
   MAX_PINNED,
@@ -20,7 +20,8 @@ import {
 } from "@/lib/reviews";
 import { clearCache, sharedCached } from "./cache";
 import { getSettings } from "./settings";
-import { deleteMedia, isOwnMedia, isOwnReviewPhoto } from "./storage";
+import { deleteUnusedFiles as dropFiles } from "./media-usage";
+import { isAdminUploadedPhoto, isOwnReviewPhoto } from "./storage";
 
 export class ReviewError extends Error {}
 
@@ -152,26 +153,6 @@ export async function canReview(db: DB, userId: number, productId: number) {
     .where(and(eq(productReviews.productId, productId), eq(productReviews.userId, userId)))
     .limit(1);
   return !!mine;
-}
-
-/** Photo files from `urls` that nothing in the database points at any more (reviews, products, custom pages, orders). */
-async function unusedFiles(db: DB, urls: string[]) {
-  if (!urls.length) return [];
-  const arr = sql`array[${sql.join(urls.map((u) => sql`${u}`), sql`, `)}]`;
-  const [reviews, prods, pages, ordered] = await Promise.all([
-    db.select({ images: productReviews.images }).from(productReviews).where(sql`${productReviews.images} ?| ${arr}`),
-    db.select({ images: products.images }).from(products).where(sql`${products.images} ?| ${arr}`),
-    db.select({ image: festivals.image }).from(festivals).where(inArray(festivals.image, urls)),
-    db.select({ image: orderItems.image }).from(orderItems).where(inArray(orderItems.image, urls)),
-  ]);
-  const used = new Set([...reviews.flatMap((r) => r.images), ...prods.flatMap((p) => p.images), ...pages.map((x) => x.image), ...ordered.map((x) => x.image)]);
-  return urls.filter((u) => !used.has(u));
-}
-
-/** Deletes the files of photos taken off a review, unless something else still uses them. Never throws. */
-async function dropFiles(db: DB, urls: string[]) {
-  const gone = await unusedFiles(db, urls).catch(() => []);
-  await Promise.allSettled(gone.map(deleteMedia));
 }
 
 /** Clean list of review photos: unique, at most REVIEW_PHOTOS_MAX, each passing `ok`. */
@@ -311,9 +292,17 @@ export async function approveReview(db: DB, id: number) {
   await db.update(productReviews).set({ status: "approved", hideReason: null, updatedAt: new Date() }).where(eq(productReviews.id, id));
 }
 
+/** Hidden for abuse or personal details: its photos are taken off and their files deleted too (not kept around). */
+const DROP_PHOTOS_ON: HideReason[] = ["abuse", "personal_data"];
+
 export async function hideReview(db: DB, id: number, reason: HideReason) {
-  await getReview(db, id);
-  await db.update(productReviews).set({ status: "hidden", hideReason: reason, pinned: false, updatedAt: new Date() }).where(eq(productReviews.id, id));
+  const r = await getReview(db, id);
+  const drop = DROP_PHOTOS_ON.includes(reason) ? r.images : [];
+  await db
+    .update(productReviews)
+    .set({ status: "hidden", hideReason: reason, pinned: false, updatedAt: new Date(), ...(drop.length && { images: [] }) })
+    .where(eq(productReviews.id, id));
+  await dropFiles(db, drop);
 }
 
 /** Pinned reviews show first on the product page. Published, non-demo only; at most MAX_PINNED per product. */
@@ -347,7 +336,7 @@ export async function addReceivedReview(db: DB, input: ReceivedReviewInput) {
       rating: input.rating,
       title: input.title?.trim() || null,
       body: input.body.trim(),
-      images: cleanPhotos(input.images ?? [], isOwnMedia),
+      images: cleanPhotos(input.images ?? [], isAdminUploadedPhoto),
       source: input.source,
       verified: false,
       status: "approved",
@@ -368,7 +357,7 @@ export async function editReceivedReview(db: DB, id: number, input: ReceivedRevi
   if ((r.source === "demo") !== (input.source === "demo"))
     throw new ReviewError(r.source === "demo" ? "A Demo review can’t be turned into real feedback. Add the real review as a new one." : "Real feedback can’t be turned into a Demo review. Delete it instead.");
   if (input.receivedAt.getTime() > Date.now() + 864e5) throw new ReviewError("The date received can’t be in the future.");
-  const images = input.images === undefined ? r.images : cleanPhotos(input.images, (u) => isOwnMedia(u) || r.images.includes(u));
+  const images = input.images === undefined ? r.images : cleanPhotos(input.images, (u) => isAdminUploadedPhoto(u) || r.images.includes(u));
   await db
     .update(productReviews)
     .set({

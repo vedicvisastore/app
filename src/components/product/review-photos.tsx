@@ -5,7 +5,7 @@
  * through /api/review-photo, which checks the account, the product, the type and the size (server/http.ts).
  */
 import { ChevronLeft, ChevronRight, ImagePlus, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fmt } from "@/content/defaults";
 import { compressImage } from "@/lib/image-compress";
 import { SIZES, srcSetOf } from "@/lib/media";
@@ -18,25 +18,23 @@ type Copy = ReturnType<typeof useContent>["reviews"];
 
 class PhotoError extends Error {}
 
-async function post(query: string, body: Blob, type: string, copy: Copy) {
-  const res = await fetch(`/api/review-photo?${query}`, { method: "POST", body, headers: { "Content-Type": type } });
-  const j = (await res.json().catch(() => ({}))) as { url?: string; key?: string; error?: string };
-  if (res.status === 413) throw new PhotoError(copy.errPhotoBig);
-  if (res.status === 415) throw new PhotoError(copy.errPhotoType);
-  if (!res.ok || !j.url || !j.key) throw new PhotoError(j.error || copy.errPhotoFail);
-  return { url: j.url, key: j.key };
-}
-
-/** Shrinks one photo and uploads it (plus its 640 px copy when WebP). Returns the URL to save on the review. */
+/** Shrinks one photo and uploads both sizes in one request. Returns the URL to save on the review. */
 async function uploadReviewPhoto(productId: number, file: File, copy: Copy) {
   const c = await compressImage(file, { maxBytes: REVIEW_PHOTO_MAX_BYTES * 0.95 }).catch(() => null);
   // GIFs, videos, SVGs and photos the browser can't read are refused here, never sent as they are.
   if (!c) throw new PhotoError(copy.errPhotoType);
-  if (c.big.size > REVIEW_PHOTO_MAX_BYTES) throw new PhotoError(copy.errPhotoBig);
-  const big = await post(`product=${productId}`, c.big, c.type, copy);
-  // The card thumbnails use the 640 px copy, so a photo without it would show broken: fail the whole photo then.
-  if (c.type === "image/webp") await post(`product=${productId}&smallOf=${encodeURIComponent(big.key)}`, c.small, c.type, copy);
-  return big.url;
+  if (c.big.size > REVIEW_PHOTO_MAX_BYTES || c.small.size > REVIEW_PHOTO_MAX_BYTES) throw new PhotoError(copy.errPhotoBig);
+  const form = new FormData();
+  const ext = c.type === "image/webp" ? "webp" : "jpg";
+  form.append("big", c.big, `photo.${ext}`);
+  // Cards use the 640 px copy (WebP only; a JPEG fallback goes up as one file).
+  if (c.type === "image/webp") form.append("small", c.small, "photo-640.webp");
+  const res = await fetch(`/api/review-photo?product=${productId}`, { method: "POST", body: form });
+  const j = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
+  if (res.status === 413) throw new PhotoError(copy.errPhotoBig);
+  if (res.status === 415) throw new PhotoError(copy.errPhotoType);
+  if (!res.ok || !j.url) throw new PhotoError(j.error || copy.errPhotoFail);
+  return j.url;
 }
 
 const thumbSrc = (u: string) => ({ src: u, srcSet: srcSetOf(u) });
@@ -45,6 +43,11 @@ const thumbSrc = (u: string) => ({ src: u, srcSet: srcSetOf(u) });
 export function PhotoField({ productId, copy, value, onChange, onBusy }: { productId: number; copy: Copy; value: string[]; onChange: (v: string[]) => void; onBusy: (busy: boolean) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(0);
+  // Busy while any upload runs (also when two batches overlap).
+  useEffect(() => onBusy(uploading > 0), [uploading, onBusy]);
+  // Several uploads can finish in any order: always add to the latest list.
+  const latest = useRef(value);
+  latest.current = value;
   const [error, setError] = useState("");
   const room = REVIEW_PHOTOS_MAX - value.length - uploading;
 
@@ -56,20 +59,17 @@ export function PhotoField({ productId, copy, value, onChange, onBusy }: { produ
     const take = list.slice(0, Math.max(0, room));
     if (!take.length) return;
     setUploading((n) => n + take.length);
-    onBusy(true);
-    let urls = value;
     for (const f of take) {
       try {
         const url = await uploadReviewPhoto(productId, f, copy);
-        urls = [...urls, url];
-        onChange(urls);
+        latest.current = [...latest.current, url].slice(0, REVIEW_PHOTOS_MAX);
+        onChange(latest.current);
       } catch (e) {
         setError(e instanceof PhotoError ? e.message : copy.errPhotoFail);
       } finally {
         setUploading((n) => n - 1);
       }
     }
-    onBusy(false);
   };
 
   return (

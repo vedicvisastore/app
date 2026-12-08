@@ -4,7 +4,7 @@
  *   /api/webhooks/razorpay            Razorpay payment webhooks
  *   /api/webhooks/shipping/:provider  Generic shipping webhooks (Shiprocket etc., future)
  *   /api/upload                       Admin media upload (streams into the bound R2 bucket on Workers; public/uploads in dev)
- *   /api/review-photo?product=<id>    Shopper review photo (logged-in buyers of that product; small WebP/JPEG only)
+ *   /api/review-photo?product=<id>    Shopper review photo, both sizes in one multipart request (logged-in buyers of that product; WebP/JPEG only)
  *   /api/cron/alerts                  Hourly Worker cron (keyed with AUTH_SECRET): back-in-stock mails, support-ticket copy, closing unpaid orders
  *   /api/alerts/unsubscribe?t=        One-click unsubscribe from back-in-stock mails (List-Unsubscribe-Post)
  *   /api/health
@@ -204,7 +204,8 @@ async function localUpload(req: Request, db: DB) {
   if (!req.body) return json({ error: "No file" }, 400);
   // ?responsive=1: the big WebP of a shrunk photo; ?smallOf=<its key>: the 640 px copy stored beside it.
   const smallOf = q.get("smallOf");
-  const key = smallOf ? smallKey(smallOf) : mediaKey(name, q.get("responsive") === "1" && type === "image/webp");
+  // Admin copies only for admin photo keys (never a shopper review photo under reviews/).
+  const key = smallOf ? (smallOf.startsWith("products/") ? smallKey(smallOf) : null) : mediaKey(name, q.get("responsive") === "1" && type === "image/webp");
   if (!key || (smallOf && type !== "image/webp")) return json({ error: "Bad upload" }, 400);
   const bucket = mediaBucket();
   const publicUrl = env.r2().publicUrl;
@@ -254,35 +255,53 @@ function looksLike(bytes: Uint8Array, type: string) {
 }
 
 /**
- * Shopper review photo. The browser has already shrunk it (lib/image-compress.ts) to WebP (or JPEG on old Safari).
+ * Shopper review photo, ONE multipart request with both sizes: "big" (WebP ≤1600 px, or JPEG from old Safari) and,
+ * for WebP, "small" (its 640 px copy). The browser has already shrunk them (lib/image-compress.ts).
  * Logged-in accounts only, and only for a product they may review (bought it, or already reviewed it). WebP/JPEG only,
- * checked by the file's first bytes, at most REVIEW_PHOTO_MAX_BYTES, rate limited per account. Stored under
- * reviews/<userId>/ with a random name. ?smallOf=<key of the big WebP> stores its 640 px copy beside it.
+ * checked by the files' first bytes, each at most REVIEW_PHOTO_MAX_BYTES, rate limited per account. Both files get a
+ * new random name under reviews/<userId>/ and are written together; nothing can ever be written over an existing file
+ * (no separate "small copy" step), so a photo the admin checked or removed can't be swapped or brought back.
  */
 async function reviewPhotoUpload(req: Request, db: DB) {
   const user = await userFromSessionToken(db, parseCookies(req.headers.get("cookie"))[SESSION_COOKIE]);
   if (!user) return json({ error: "Please log in to add photos." }, 401);
-  const q = new URL(req.url).searchParams;
-  const productId = Number(q.get("product"));
+  const productId = Number(new URL(req.url).searchParams.get("product"));
   if (!Number.isInteger(productId) || productId <= 0) return json({ error: "Bad upload" }, 400);
   if (!(await hit(LIMITS.reviewPhotoUser, String(user.id))).ok) return json({ error: "You’ve added a lot of photos just now. Please try again in an hour." }, 429);
   if (!(await canReview(db, user.id, productId))) return json({ error: "Only shoppers who bought this can add photos to a review." }, 403);
-  const type = (req.headers.get("content-type") ?? "").split(";")[0].trim();
-  if (type !== "image/webp" && type !== "image/jpeg") return json({ error: "Please add a photo (JPG, PNG or WebP)." }, 415);
-  const declared = Number(req.headers.get("content-length") ?? 0);
-  if (declared > REVIEW_PHOTO_MAX_BYTES) return json({ error: "That photo is too large." }, 413);
-  const smallOf = q.get("smallOf");
-  let key: string | null;
-  if (smallOf) {
-    // Only the 640 px copy of this account's own big WebP.
-    key = type === "image/webp" && smallOf.startsWith(`reviews/${user.id}/`) ? smallKey(smallOf) : null;
-    if (!key) return json({ error: "Bad upload" }, 400);
-  } else key = reviewPhotoKey(user.id, type);
-  const bytes = await readCapped(req, REVIEW_PHOTO_MAX_BYTES);
-  if (!bytes) return json({ error: "That photo is too large." }, 413);
-  if (!looksLike(bytes, type)) return json({ error: "Please add a photo (JPG, PNG or WebP)." }, 415);
+  const contentType = req.headers.get("content-type") ?? "";
+  if (!contentType.startsWith("multipart/form-data")) return json({ error: "Bad upload" }, 400);
+  // Two files plus multipart overhead; read with a hard cap (also for bodies sent without Content-Length).
+  const cap = REVIEW_PHOTO_MAX_BYTES * 2 + 64 * 1024;
+  if (Number(req.headers.get("content-length") ?? 0) > cap) return json({ error: "That photo is too large." }, 413);
+  const raw = await readCapped(req, cap);
+  if (!raw) return json({ error: "That photo is too large." }, 413);
+  let form: FormData;
   try {
-    return json({ url: await putMedia(key, bytes, type), key });
+    form = await new Response(raw.slice().buffer as ArrayBuffer, { headers: { "Content-Type": contentType } }).formData();
+  } catch {
+    return json({ error: "Bad upload" }, 400);
+  }
+  const fileOf = async (name: string) => {
+    const f = form.get(name);
+    if (!f || typeof f === "string") return null;
+    return { type: f.type.split(";")[0].trim(), bytes: new Uint8Array(await f.arrayBuffer()) };
+  };
+  const big = await fileOf("big");
+  const small = await fileOf("small");
+  if (!big) return json({ error: "Bad upload" }, 400);
+  const files = small ? [big, small] : [big];
+  if (files.some((f) => f.bytes.byteLength > REVIEW_PHOTO_MAX_BYTES)) return json({ error: "That photo is too large." }, 413);
+  if (big.type !== "image/webp" && big.type !== "image/jpeg") return json({ error: "Please add a photo (JPG, PNG or WebP)." }, 415);
+  // A WebP needs its 640 px copy (cards use it), also WebP; a JPEG goes up alone.
+  if (big.type === "image/webp" ? small?.type !== "image/webp" : !!small) return json({ error: "Bad upload" }, 400);
+  if (files.some((f) => !looksLike(f.bytes, f.type))) return json({ error: "Please add a photo (JPG, PNG or WebP)." }, 415);
+  const key = reviewPhotoKey(user.id, big.type);
+  const smallK = small ? smallKey(key) : null;
+  if (small && !smallK) return json({ error: "Bad upload" }, 400);
+  try {
+    if (small && smallK) await putMedia(smallK, small.bytes, small.type);
+    return json({ url: await putMedia(key, big.bytes, big.type), key });
   } catch (e) {
     console.error("review photo upload", e);
     return json({ error: "The photo didn’t upload. Please try again." }, 500);

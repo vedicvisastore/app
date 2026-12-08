@@ -43,7 +43,7 @@ import { clearEditCookie, clearPreviewCookie, editCookie, encodePreview, preview
 import { moveStock, setStock } from "../stock";
 import { restockReport } from "../restock";
 import { businessInfo, invoiceData, labelData } from "../documents";
-import { ALLOWED_MEDIA, deleteMedia, mediaBucket, presignUpload } from "../storage";
+import { ALLOWED_MEDIA, mediaBucket, presignUpload } from "../storage";
 import { adminProcedure, protectedProcedure, router } from "../trpc";
 import { FAQ_A_MAX, FAQ_LIMIT, FAQ_Q_MAX } from "@/lib/rich-text";
 import { processStockAlerts } from "../stock-alerts";
@@ -51,6 +51,7 @@ import { parseVideo, VIDEO_LIMIT } from "@/lib/video-embed";
 import { boxWorth } from "@/lib/box-worth";
 import { ratingSummaries } from "../reviews";
 import { MAX_COST, refreshBoxCosts } from "../box-cost";
+import { deleteUnusedFiles } from "../media-usage";
 
 /** After stock or visibility changes: send any back-in-stock mails now instead of waiting for the hourly run. */
 const nudgeAlerts = (db: Parameters<typeof processStockAlerts>[0]) => processStockAlerts(db).catch((e) => console.warn("stock alerts", e));
@@ -320,16 +321,9 @@ export const adminRouter = router({
     if (usedIn.length)
       throw new TRPCError({ code: "CONFLICT", message: `It's inside ${usedIn.map((u) => u.name).join(", ")}. Remove it from those bundles first, or hide it instead.` });
     const [p] = await ctx.db.delete(products).where(eq(products.id, input.id)).returning();
-    // Copies (Duplicate) and past orders can share the same photo files: only delete files nothing else uses.
-    if (p?.images.length) {
-      const [others, pages, ordered] = await Promise.all([
-        ctx.db.select({ images: products.images }).from(products).where(sql`${products.images} ?| array[${sql.join(p.images.map((u) => sql`${u}`), sql`, `)}]`),
-        ctx.db.select({ image: festivals.image }).from(festivals).where(inArray(festivals.image, p.images)),
-        ctx.db.select({ image: orderItems.image }).from(orderItems).where(inArray(orderItems.image, p.images)),
-      ]);
-      const used = new Set([...others.flatMap((o) => o.images), ...pages.map((x) => x.image), ...ordered.map((x) => x.image)]);
-      await Promise.allSettled(p.images.filter((u) => !used.has(u)).map(deleteMedia));
-    }
+    // Copies (Duplicate), past orders, reviews, custom pages and the site config can share photo files:
+    // only delete files nothing else uses.
+    if (p?.images.length) await deleteUnusedFiles(ctx.db, p.images);
     return { ok: true };
   }),
   /**

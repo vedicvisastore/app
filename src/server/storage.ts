@@ -113,11 +113,11 @@ export function isOwnReviewPhoto(url: string, userId: number) {
   return new RegExp(`^${escapeRe(base)}/reviews/${userId}/[0-9a-f]{16}(-1600\\.webp|\\.jpg)$`).test(url);
 }
 
-/** True for any file on our own media host (admin-added review photos come from the admin upload). */
-export function isOwnMedia(url: string) {
+/** Admin-added review photos: only a photo file made by our own upload (products/YYYY/MM/<random>…), nothing else on the host. */
+export function isAdminUploadedPhoto(url: string) {
   const base = mediaBase();
-  if (!base || url.length > 300 || url.includes("..")) return false;
-  return new RegExp(`^${escapeRe(base)}/[a-z0-9][a-z0-9/_-]*\\.(webp|jpe?g|png|avif|gif)$`, "i").test(url);
+  if (!base) return false;
+  return new RegExp(`^${escapeRe(base)}/products/\\d{4}/\\d{2}/[0-9a-f]{16}(-1600\\.webp|\\.(jpg|jpeg|png|webp|avif))$`).test(url);
 }
 
 /** Stores bytes under `key` (bound bucket on Workers, S3 API with keys, or public/uploads in dev) and returns the public URL. */
