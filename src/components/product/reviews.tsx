@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import { fmt } from "@/content/defaults";
 import { REVIEW_BODY_MAX, REVIEW_BODY_MIN, REVIEW_TITLE_MAX, ratingText } from "@/lib/reviews";
 import { useTRPC } from "@/lib/trpc/client";
+import { TAG_RE } from "@/lib/stega";
 import { cn } from "@/lib/utils";
 import type { ProductReviewData, PublicReview } from "@/server/reviews";
 import { useContent } from "../site/content-context";
@@ -36,6 +37,9 @@ export function ProductReviews({ productId, slug, initial }: { productId: number
   const [extra, setExtra] = useState<PublicReview[]>([]);
   const [hasMore, setHasMore] = useState(initial.hasMore);
   const [loading, setLoading] = useState(false);
+  // After "Show More", focus moves to the first newly loaded card (keyboard and screen reader users land on it).
+  const [focusFrom, setFocusFrom] = useState<number | null>(null);
+  const list = useRef<HTMLUListElement>(null);
   const qc = useQueryClient();
   const items = [...initial.items, ...extra.filter((e) => !initial.items.some((i) => i.id === e.id))];
 
@@ -43,6 +47,7 @@ export function ProductReviews({ productId, slug, initial }: { productId: number
     setLoading(true);
     try {
       const r = await qc.fetchQuery(trpc.reviews.list.queryOptions({ productId, offset: items.length }));
+      setFocusFrom(r.items.length ? items.length : null);
       setExtra((x) => [...x, ...r.items]);
       setHasMore(r.hasMore);
     } finally {
@@ -50,8 +55,15 @@ export function ProductReviews({ productId, slug, initial }: { productId: number
     }
   };
 
+  useEffect(() => {
+    if (focusFrom === null) return;
+    list.current?.querySelectorAll<HTMLElement>("article")[focusFrom]?.focus({ preventScroll: false });
+    setFocusFrom(null);
+  }, [focusFrom, extra]);
+
   const write = <WriteArea productId={productId} slug={slug} copy={copy} />;
-  const kicker = copy.kicker?.trim();
+  // Visual edit mode tags copy with zero-width characters: strip them so an emptied kicker really hides.
+  const kicker = copy.kicker?.replace(TAG_RE, "").trim() ? copy.kicker : "";
 
   // No reviews yet: one slim line with the write action, not a big empty section.
   if (initial.count === 0)
@@ -100,10 +112,13 @@ export function ProductReviews({ productId, slug, initial }: { productId: number
         <div className="order-last mt-3 sm:order-none sm:mt-0 sm:self-end sm:text-right">{write}</div>
 
         <ul
-          aria-label={copy.swipeLabel}
+          ref={list}
+          role="list"
+          tabIndex={0}
+          aria-label={copy.listLabel}
           className={cn(
             // Phones: one row that swipes sideways, the next card peeking in. sm and up: a plain grid.
-            "no-scrollbar -mx-[var(--gutter)] mt-5 flex sm:col-span-2 snap-x snap-mandatory scroll-px-[var(--gutter)] gap-3 overflow-x-auto px-[var(--gutter)] pt-1 pb-3",
+            "no-scrollbar -mx-[var(--gutter)] mt-5 flex sm:col-span-2 snap-x snap-mandatory scroll-px-[var(--gutter)] gap-3 overflow-x-auto px-[var(--gutter)] pt-1 pb-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-royal",
             "sm:mx-0 sm:grid sm:snap-none sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3 lg:gap-5",
           )}
         >
@@ -116,6 +131,7 @@ export function ProductReviews({ productId, slug, initial }: { productId: number
                 type="button"
                 onClick={loadMore}
                 disabled={loading}
+                aria-busy={loading}
                 className="flex w-full flex-col items-center justify-center gap-3 rounded-[var(--radius-card)] border border-dashed border-line p-4 text-center text-sm font-bold text-royal"
               >
                 {loading ? (
@@ -134,7 +150,7 @@ export function ProductReviews({ productId, slug, initial }: { productId: number
         </ul>
         {hasMore && (
           <div className="mt-6 hidden justify-center sm:col-span-2 sm:flex">
-            <Button variant="outline" size="sm" className="min-h-11" onClick={loadMore} disabled={loading}>
+            <Button variant="outline" size="sm" className="min-h-11" onClick={loadMore} disabled={loading} aria-busy={loading}>
               {loading ? <Spinner /> : copy.showMore}
             </Button>
           </div>
@@ -162,7 +178,7 @@ function ReviewCard({ r, copy, only }: { r: PublicReview; copy: Copy; only: bool
   const initial = r.name.trim().charAt(0).toUpperCase() || "?";
   return (
     <li className={cn("flex shrink-0 snap-start sm:w-auto", only ? "w-full" : "w-[84%]")}>
-      <article className="relative flex w-full flex-col rounded-[var(--radius-card)] border border-line bg-paper-2/60 p-5 sm:p-6">
+      <article tabIndex={-1} className="relative flex scroll-mt-32 outline-none focus-visible:ring-2 focus-visible:ring-royal w-full flex-col rounded-[var(--radius-card)] border border-line bg-paper-2/60 p-5 sm:p-6">
         <span aria-hidden className="pointer-events-none absolute top-3 right-5 font-display text-6xl leading-none text-gold/35 select-none">
           “
         </span>
@@ -181,7 +197,7 @@ function ReviewCard({ r, copy, only }: { r: PublicReview; copy: Copy; only: bool
           {r.body}
         </p>
         {(long || open) && (
-          <button type="button" className="-mb-2 self-start py-2 text-sm font-bold text-royal" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+          <button type="button" className="-mb-3 min-h-11 self-start text-sm font-bold text-royal" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
             {open ? readMore.readLess : readMore.readMore}
           </button>
         )}

@@ -398,7 +398,7 @@ export const CONTENT_GROUPS = [
       countLinkOne: { label: "Small link near the product name (one review)", value: "1 review" },
       none: { label: "No reviews yet", value: "Bought this? Tell other devotees how it felt in your puja." },
       pinned: { label: "Tag on pinned reviews", value: "Top Review" },
-      swipeLabel: { label: "Screen readers: the row of reviews", value: "Reviews, swipe for more" },
+      listLabel: { label: "Screen readers: the list of reviews", value: "Reviews" },
       showMore: { label: "Show more button", value: "Show More Reviews" },
       write: { label: "Write button", value: "Write a Review" },
       edit: { label: "Edit button", value: "Edit Your Review" },
