@@ -3,6 +3,8 @@ import { searchProducts } from "@/lib/search";
 import { discountState } from "@/lib/discount-status";
 import { nsKey, secondsUntilNext, sharedCached } from "./cache";
 import { redisEnabled, redisPipeline } from "./redis";
+import { ratingSummaries } from "./reviews";
+import type { RatingSummary } from "@/lib/reviews";
 
 /** JSON (Redis) turns Dates into strings: turn the named fields back into Dates. */
 function dates<T>(o: T, keys: string[]): T {
@@ -131,6 +133,8 @@ export type CardProduct = {
   launchAt: Date | null;
   score: number;
   createdAt: Date;
+  /** Published, non-demo reviews (null = none yet). */
+  rating: RatingSummary | null;
 };
 
 /** Trending = recent paid sales (last 14 days weigh more) + admin boost. Pinned items always first. */
@@ -155,7 +159,7 @@ async function scores(db: DB) {
  */
 export async function listStoreProducts(db: DB): Promise<CardProduct[]> {
   const r = await sharedCached(
-    "store-products:v4", // v4: worth includes the gift box itself
+    "store-products:v5", // v5: rating
     {
       memoryMs: 20_000,
       ttl: (r) => secondsUntilNext([r.nextChange, ...r.list.filter((p) => p.upcoming).map((p) => p.launchAt)]),
@@ -173,7 +177,7 @@ export async function listStoreProducts(db: DB): Promise<CardProduct[]> {
 }
 
 async function loadStoreProducts(db: DB): Promise<CardProduct[]> {
-  const [rows, sc, discs] = await Promise.all([
+  const [rows, sc, discs, ratings] = await Promise.all([
     db
       .select({ p: products, catName: categories.name, catSlug: categories.slug })
       .from(products)
@@ -182,6 +186,7 @@ async function loadStoreProducts(db: DB): Promise<CardProduct[]> {
       .orderBy(desc(products.createdAt)),
     scores(db),
     liveDiscounts(db),
+    ratingSummaries(db),
   ]);
   const ids = rows.map((r) => r.p.id);
   const comps = ids.length
@@ -223,6 +228,7 @@ async function loadStoreProducts(db: DB): Promise<CardProduct[]> {
       launchAt: p.launchAt,
       score: (sc.get(p.id) ?? 0) + p.boost,
       createdAt: p.createdAt,
+      rating: ratings.get(p.id) ?? null,
       pinRank: p.pinRank,
     };
   });

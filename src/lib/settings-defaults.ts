@@ -1,4 +1,5 @@
 import type { HeroSlideConfig } from "./hero-slides";
+import type { MenuItemSetting } from "./nav-items";
 
 /** One message in the scrolling ribbon above the header. href: optional link (a store path like /deals, or https://). */
 export type RibbonItem = { text: string; href?: string };
@@ -41,6 +42,10 @@ export type StoreSettings = {
   ticketCopyEmail: string;
   /** The store helper chat (gift finder + order help) in the bottom corner. Off = hidden everywhere. */
   assistant: boolean;
+  /** Main menu order, hidden built-ins and extra links (Admin → Shop menu). Empty = the default menu. See nav-items.ts. */
+  menuItems: MenuItemSetting[];
+  /** New shopper reviews go live without approval. Off = they wait in Admin → Reviews. */
+  reviewsAutoPublish: boolean;
 };
 
 export const DEFAULT_SETTINGS: StoreSettings = {
@@ -64,6 +69,8 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   businessPhone: "+91 9468911388",
   ticketCopyEmail: "support@vedicvisa.com",
   assistant: true,
+  menuItems: [],
+  reviewsAutoPublish: false,
 };
 
 /** Accepts a handle (@vedicvisa) or a full URL and returns a safe https link, or null. */

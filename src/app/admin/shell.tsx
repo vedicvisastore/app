@@ -1,5 +1,5 @@
 "use client";
-import { LifeBuoy, PackagePlus, GalleryHorizontal, PanelTop, Users, CalendarHeart, Map as MapIcon, Megaphone, Palette, Type, BadgePercent, Boxes, FileSpreadsheet, FolderTree, LayoutDashboard, Menu, Package, Settings, ShoppingCart, Store, X } from "lucide-react";
+import { LifeBuoy, Star, PackagePlus, GalleryHorizontal, PanelTop, Users, CalendarHeart, Map as MapIcon, Megaphone, Palette, Type, BadgePercent, Boxes, FileSpreadsheet, FolderTree, LayoutDashboard, Menu, Package, Settings, ShoppingCart, Store, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -28,6 +28,7 @@ const NAV: { title?: string; items: NavItem[] }[] = [
       { href: "/admin/products", label: "Products", icon: Package },
       { href: "/admin/bundles", label: "Boxes & bundles", icon: Boxes },
       { href: "/admin/restock", label: "Restock", icon: PackagePlus },
+      { href: "/admin/reviews", label: "Reviews", icon: Star },
       { href: "/admin/categories", label: "Categories", icon: FolderTree },
     ],
   },
@@ -66,7 +67,8 @@ export function AdminShell({ email, children }: { email: string; children: React
   const waiting = useQuery({ ...trpc.supportAdmin.openCount.queryOptions(), refetchInterval: 120_000 }).data ?? 0;
   // Sold-out items that stop a box, set or item from selling, next to "Restock".
   const soldOut = useQuery({ ...trpc.admin.restockCount.queryOptions(), refetchInterval: 120_000 }).data ?? 0;
-  const badge: Record<string, [number, string]> = { "/admin/support": [waiting, "waiting for a reply"], "/admin/restock": [soldOut, "sold out"] };
+  const toApprove = useQuery({ ...trpc.reviewsAdmin.pendingCount.queryOptions(), refetchInterval: 120_000 }).data ?? 0;
+  const badge: Record<string, [number, string]> = { "/admin/support": [waiting, "waiting for a reply"], "/admin/restock": [soldOut, "sold out"], "/admin/reviews": [toApprove, "reviews to approve"] };
 
   const nav = (
     <nav className="flex flex-1 flex-col gap-4" aria-label="Admin">

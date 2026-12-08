@@ -1,9 +1,10 @@
 "use client";
-import { BadgePercent, BookOpen, CalendarHeart, ChevronDown, ChevronRight, Home, LayoutGrid, type LucideIcon, Menu, MessageCircle, Package, RotateCcw, Search, ShoppingBag, Sparkles, Truck, User, X } from "lucide-react";
+import { BadgePercent, BookOpen, CalendarHeart, Link2, ChevronDown, ChevronRight, Home, LayoutGrid, type LucideIcon, Menu, MessageCircle, Package, RotateCcw, Search, ShoppingBag, Sparkles, Truck, User, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
+import { arrangeMenu, type MenuItemSetting } from "@/lib/nav-items";
 import type { RibbonItem } from "@/lib/settings-defaults";
 import type { ShopLink } from "@/lib/shop-links";
 import { cn } from "@/lib/utils";
@@ -25,9 +26,11 @@ type Props = {
   /** Live box/set groups and single items (see shopLinks): only what the store actually sells. */
   sets: ShopLink[];
   festivals: MenuFestival[];
+  /** Owner's menu edits (Admin → Shop menu → Main Menu): order, hidden items, extra links. Empty = default menu. */
+  menuItems?: MenuItemSetting[];
 };
 
-export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, sets, festivals }: Props) {
+export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, sets, festivals, menuItems }: Props) {
   const copy = useContent().nav;
   const logo = useImages()["brand.logo"];
   const cart = useCart();
@@ -79,10 +82,10 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
   const kits = sets.filter((s) => s !== boxes && s !== items);
   const setLeaf = (s: ShopLink): NavEntry => ({ id: `set:${s.slug}`, label: s.label, href: s.href, slug: s.slug, chip: true });
   /**
-   * THE menu: desktop row, phone drawer and phone chip row all render from this one list,
-   * so a future editable menu only has to produce it.
+   * THE menu: desktop row, phone drawer and phone chip row all render from this one list.
+   * `defaults` is the built-in menu; the owner's order / hidden items / extra links are applied by arrangeMenu (nav-items.ts).
    */
-  const nav: NavEntry[] = [
+  const defaults: NavEntry[] = [
     {
       id: "shop",
       label: copy.shop,
@@ -110,6 +113,7 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
       ],
     },
   ];
+  const nav = arrangeMenu(defaults, menuItems, (l): NavEntry => ({ id: l.id, label: l.label, href: l.href, newTab: l.newTab, icon: Link2, chip: true }));
   const quick = chipsOf(nav);
   const drawer = drawerOf(nav, copy.explore);
   const navLink = (active: boolean) => cn("vv-menu-item flex items-center gap-2 py-3 text-[1.0625rem] font-medium whitespace-nowrap transition-colors hover:text-gold", active ? "font-bold text-gold" : "text-white");
@@ -247,6 +251,7 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
                         <li key={c.id}>
                           <Link
                             href={c.href!}
+                            {...newTab(c)}
                             className={e.align === "right" ? "block rounded-lg px-2 py-1.5 text-[0.95rem] whitespace-nowrap text-ink-soft hover:bg-sky/60 hover:text-ink" : "font-display block py-1 text-xl whitespace-nowrap text-ink hover:text-ink"}
                           >
                             {c.label}
@@ -256,7 +261,7 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
                     </ul>
                   </Dropdown>
                 ) : (
-                  <Link href={e.href!} aria-current={!e.slug && isActive(e.href!) ? "page" : undefined} className={navLink(!e.slug && isActive(e.href!))}>
+                  <Link href={e.href!} {...newTab(e)} aria-current={!e.slug && isActive(e.href!) ? "page" : undefined} className={navLink(!e.slug && isActive(e.href!))}>
                     {e.dot && <span className={cn("size-1.5 rounded-full", e.dot)} aria-hidden />}
                     {e.label}
                   </Link>
@@ -395,7 +400,7 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
                       const Icon = r.icon ?? ChevronRight;
                       return (
                         <li key={r.id}>
-                          <Link href={r.href!} aria-current={isActive(r.href!) ? "page" : undefined} className="flex min-h-14 items-center gap-3 px-3.5 py-2.5 text-ink active:bg-sky aria-[current=page]:bg-sky/70">
+                          <Link href={r.href!} {...newTab(r)} aria-current={isActive(r.href!) ? "page" : undefined} className="flex min-h-14 items-center gap-3 px-3.5 py-2.5 text-ink active:bg-sky aria-[current=page]:bg-sky/70">
                             <span className={cn("relative grid size-9 shrink-0 place-items-center rounded-full shadow-lift", r.tone === "gulal" ? "bg-gulal-soft text-gulal" : "bg-paper text-royal")}>
                               <Icon className="size-[18px]" aria-hidden />
                               {r.dot && r.tone !== "gulal" && <span className={cn("absolute top-0 right-0 size-2 rounded-full ring-2 ring-paper", r.dot)} aria-hidden />}
@@ -435,7 +440,10 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
   );
 }
 
-type QuickItem = { href: string; label: string; dot?: string };
+type QuickItem = { href: string; label: string; dot?: string; newTab?: boolean };
+
+/** Owner-added links can open in a new tab. */
+const newTab = (e: { newTab?: boolean }) => (e.newTab ? { target: "_blank", rel: "noopener noreferrer" } : {});
 
 type NavEntry = {
   id: string;
@@ -451,6 +459,8 @@ type NavEntry = {
   /** Shown in the phone chip row under the header. */
   chip?: boolean;
   align?: "right";
+  /** Owner-added link set to open in a new tab. */
+  newTab?: boolean;
   /** A small menu (Kits & sets, Help). */
   items?: NavEntry[];
   /** The big Shop panel: [sets, categories]. */
@@ -465,7 +475,7 @@ function chipsOf(nav: NavEntry[]): QuickItem[] {
     for (const e of list) {
       if (e.chip && e.href && !seen.has(e.href)) {
         seen.add(e.href);
-        out.push({ href: e.href, label: e.label, dot: e.dot });
+        out.push({ href: e.href, label: e.label, dot: e.dot, newTab: e.newTab });
       }
       e.columns?.forEach((c) => walk(c.items));
       if (e.items) walk(e.items);
@@ -528,6 +538,7 @@ function QuickNav({ items, here }: { items: QuickItem[]; here: string }) {
             <li key={l.href} className="shrink-0 snap-start">
               <Link
                 href={l.href}
+                {...newTab(l)}
                 aria-current={on ? "page" : undefined}
                 className={cn(
                   "inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-[0.9375rem] font-bold whitespace-nowrap transition-colors",

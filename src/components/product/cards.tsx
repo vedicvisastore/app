@@ -4,6 +4,7 @@ import { inr, launchLabel } from "@/lib/utils";
 import { Badge, Media, Price, ProductArt } from "../ui";
 import { QuickAdd } from "./quick-add";
 import { SaleEndsBadge } from "./sale-ends";
+import { RatingLine } from "./stars";
 
 function StockNote({ available }: { available: number | null }) {
   if (available === 0) return <Badge tone="ink">Sold Out</Badge>;
@@ -42,6 +43,7 @@ export function ProductCard({ p, priority }: { p: CardProduct; priority?: boolea
             {p.name}
           </Link>
         </h3>
+        {p.rating && <RatingLine average={p.rating.average} count={p.rating.count} className="mt-1" />}
         <div className="mt-auto flex items-end justify-between gap-2 pt-2">
           {p.boxOnly ? (
             <Link href={`/p/${p.slug}`} className="text-sm font-bold text-royal hover:underline">
@@ -74,6 +76,7 @@ export function BoxCard({ p, priority }: { p: CardProduct; priority?: boolean })
             {p.name.replace(/ Bhakti Box$/, "")}
           </Link>
         </h3>
+        {p.rating && <RatingLine average={p.rating.average} count={p.rating.count} className="mt-1" />}
         <div className="mt-3">
           <Price price={p.price} mrp={p.mrp} size="sm" />
         </div>

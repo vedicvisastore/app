@@ -58,5 +58,7 @@ export const LIMITS = {
   alertIp: { name: "alert-ip", limit: 15, windowSec: 600, shared: true },
   /** New tickets and replies per account. */
   ticketUser: { name: "ticket-user", limit: 20, windowSec: 3600, shared: true },
+  /** Product reviews written or edited per account. */
+  reviewUser: { name: "review-user", limit: 10, windowSec: 3600, shared: true },
   apiIp: { name: "api-ip", limit: 600, windowSec: 60 },
 } satisfies Record<string, Limit>;

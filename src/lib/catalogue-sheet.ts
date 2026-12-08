@@ -26,6 +26,8 @@ export type ColKey =
   | "cost"
   | "legacyCost"
   | "worth"
+  | "rating"
+  | "reviews"
   | "stock"
   | "visibility"
   | "pinRank"
@@ -78,6 +80,8 @@ export const COLUMNS: Column[] = [
   { key: "otherCost", header: "Other Costs ₹ (POC)", sheets: ["Products", "Boxes"], type: "money", width: 13, help: "POC: any other cost for one unit (freight in, labelling, wastage). For a box: what it costs on top of its contents (assembly, labour). Your Cost = PoP + POC.", example: "20" },
   { key: "cost", header: "Your Cost ₹", sheets: ["Products", "Boxes"], type: "money", readOnly: ["Products", "Boxes"], width: 11, help: "Original Price (PoP) + Other Costs (POC), worked out by the store, so it is only shown. Profit and margin use it.", example: "120" },
   { key: "worth", header: "Worth ₹", sheets: ["Boxes"], type: "money", readOnly: ["Boxes"], width: 11, help: "What shoppers see as \"Worth ₹X if bought separately\": every item inside at its price, packing included, delivery not. Worked out from the contents, so it is only shown. To change it, change the items' prices on the Products sheet.", example: "1635" },
+  { key: "rating", header: "Rating", sheets: ["Products", "Boxes"], type: "text", readOnly: ["Products", "Boxes"], width: 9, help: "Average stars (1 to 5) from published reviews, as shoppers see it. Demo reviews don't count. Only shown: reviews are managed in Admin → Reviews.", example: "4.6" },
+  { key: "reviews", header: "Reviews", sheets: ["Products", "Boxes"], type: "int", readOnly: ["Products", "Boxes"], width: 9, help: "How many published reviews the product has. Only shown.", example: "12" },
   { key: "stock", header: "Stock", sheets: ["Products", "Boxes"], type: "int", clearable: true, width: 9, help: "Units in hand. A number sets the count (recorded in the stock ledger). A dash stops tracking stock. Boxes usually leave this empty: they follow their items.", example: "40" },
   { key: "visibility", header: "Visibility", sheets: ["Products", "Boxes"], type: "choice", choices: VISIBILITY_CHOICES, width: 12, help: "In store; Only in boxes (page can be viewed, but it isn't sold on its own; single products only); Hidden (no page); or Packing (packing material and delivery, never shown). New products default to Hidden.", example: "In store" },
   { key: "pinRank", header: "Pin position", sheets: ["Products", "Boxes"], type: "int", clearable: true, width: 11, help: "1 shows first in the shop. A dash unpins.", example: "1" },

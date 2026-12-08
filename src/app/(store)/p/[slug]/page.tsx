@@ -10,6 +10,9 @@ import { plainText, snippet } from "@/lib/rich-text";
 import { FaqList, RichText } from "@/components/product/rich-text";
 import { ReadMore } from "@/components/product/read-more";
 import { ProductStory } from "@/components/product/story";
+import { ProductReviews } from "@/components/product/reviews";
+import { RatingLine } from "@/components/product/stars";
+import type { ProductReviewData } from "@/server/reviews";
 import { VideoSection } from "@/components/product/video-embeds";
 import { socialUrl } from "@/lib/settings-defaults";
 import { api } from "@/server/caller";
@@ -46,7 +49,7 @@ export default async function ProductPage({ params }: { params: Params }) {
   const p = await load(slug);
   if (!p) notFound();
   const trpc = await api();
-  const [all, settings, { content }] = await Promise.all([trpc.catalog.list({}), trpc.catalog.settings(), getSite()]);
+  const [all, settings, { content }, reviews] = await Promise.all([trpc.catalog.list({}), trpc.catalog.settings(), getSite(), trpc.reviews.summary({ productId: p.id })]);
   const c = content.product;
   const related = all
     .filter((x) => x.id !== p.id && (p.kind === "bundle" ? x.bundleGroup === p.bundleGroup : x.categorySlug === p.categorySlug))
@@ -80,6 +83,11 @@ export default async function ProductPage({ params }: { params: Params }) {
             {p.saleLabel && !p.upcoming && !p.boxOnly && <Badge tone="gulal">{p.saleLabel}</Badge>}
           </div>
           <h1 className="mt-3 text-[length:var(--text-display-s)]">{p.name}</h1>
+          {reviews.count > 0 && (
+            <a href="#reviews" className="mt-2 inline-flex min-h-8 items-center hover:underline">
+              <RatingLine average={reviews.average} count={reviews.count} label={reviews.count === 1 ? content.reviews.countLinkOne : fmt(content.reviews.countLink, { count: reviews.count })} />
+            </a>
+          )}
           {p.tagline && <p className="mt-2 text-lg text-ink-soft">{p.tagline}</p>}
           {p.boxOnly ? (
             <BoxOnly boxes={p.partOf} title={c.boxOnlyTitle} body={p.partOf.length ? c.boxOnlyBody : c.boxOnlyNone} cta={c.viewBox} />
@@ -171,7 +179,9 @@ export default async function ProductPage({ params }: { params: Params }) {
 
       {p.story?.trim() && <ProductStory text={p.story} title={fmt(c.storyTitle, { name: p.name })} kicker={c.storyKicker} />}
 
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(p) }} />
+      <ProductReviews productId={p.id} slug={p.slug} initial={reviews} />
+
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(p, reviews) }} />
 
       {(p.faqs.length > 0 || related.length > 0) && (
         <section
@@ -243,8 +253,8 @@ function BoxOnly({ boxes, title, body, cta }: { boxes: { slug: string; name: str
   );
 }
 
-/** Structured data for search engines and AI answers: the product (with its offer when it is sold alone) and its FAQs. */
-function jsonLd(p: NonNullable<Awaited<ReturnType<typeof load>>>) {
+/** Structured data for search engines and AI answers: the product (with its offer when it is sold alone, and its real reviews) and its FAQs. */
+function jsonLd(p: NonNullable<Awaited<ReturnType<typeof load>>>, reviews: ProductReviewData) {
   const site = (process.env.NEXT_PUBLIC_SITE_URL || "https://vedicvisa.com").replace(/\/$/, "");
   const url = `${site}/p/${p.slug}`;
   const graph: Record<string, unknown>[] = [];
@@ -267,6 +277,18 @@ function jsonLd(p: NonNullable<Awaited<ReturnType<typeof load>>>) {
         availability: p.upcoming ? "https://schema.org/PreOrder" : p.available === 0 ? "https://schema.org/OutOfStock" : "https://schema.org/InStock",
         itemCondition: "https://schema.org/NewCondition",
       },
+      // Only real, published reviews (demo ones never reach this data).
+      ...(reviews.count > 0 && {
+        aggregateRating: { "@type": "AggregateRating", ratingValue: (Math.round(reviews.average * 10) / 10).toFixed(1), reviewCount: reviews.count, bestRating: 5, worstRating: 1 },
+        review: reviews.items.slice(0, 3).map((r) => ({
+          "@type": "Review",
+          reviewRating: { "@type": "Rating", ratingValue: r.rating, bestRating: 5, worstRating: 1 },
+          author: { "@type": "Person", name: r.name },
+          datePublished: r.date.slice(0, 10),
+          ...(r.title && { name: r.title }),
+          reviewBody: r.body,
+        })),
+      }),
     });
   }
   if (p.faqs.length)

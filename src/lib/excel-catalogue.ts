@@ -29,6 +29,8 @@ export type CatalogueData = {
     otherCost: number;
     /** Boxes: "worth if bought separately" (shown only). */
     worth?: number | null;
+    /** Published, non-demo reviews (shown only). */
+    rating?: { average: number; count: number } | null;
     stock: number | null;
     visibility: "public" | "hidden" | "internal";
     pinRank: number | null;
@@ -91,6 +93,8 @@ export async function buildCatalogueWorkbook(data: CatalogueData): Promise<Blob>
         otherCost: rupees(p.otherCost),
         cost: rupees(p.cost),
         worth: p.worth != null ? rupees(p.worth) : "",
+        rating: p.rating ? p.rating.average.toFixed(1) : "",
+        reviews: p.rating?.count ?? "",
         stock: p.stock ?? "",
         visibility: VISIBILITY_LABEL[p.visibility === "public" && p.boxOnly ? "boxonly" : p.visibility],
         pinRank: p.pinRank ?? "",

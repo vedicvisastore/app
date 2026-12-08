@@ -49,6 +49,7 @@ import { FAQ_A_MAX, FAQ_LIMIT, FAQ_Q_MAX } from "@/lib/rich-text";
 import { processStockAlerts } from "../stock-alerts";
 import { parseVideo, VIDEO_LIMIT } from "@/lib/video-embed";
 import { boxWorth } from "@/lib/box-worth";
+import { ratingSummaries } from "../reviews";
 import { MAX_COST, refreshBoxCosts } from "../box-cost";
 
 /** After stock or visibility changes: send any back-in-stock mails now instead of waiting for the hourly run. */
@@ -1088,10 +1089,11 @@ export const adminRouter = router({
     }),
   /** Everything needed to write the catalogue file (same columns as the upload). */
   exportCatalogue: adminProcedure.query(async ({ ctx }) => {
-    const [rows, cats, comps] = await Promise.all([
+    const [rows, cats, comps, ratings] = await Promise.all([
       ctx.db.select().from(products).orderBy(products.kind, products.name),
       ctx.db.select({ id: categories.id, name: categories.name }).from(categories).orderBy(categories.sortOrder, categories.name),
       ctx.db.select().from(bundleItems),
+      ratingSummaries(ctx.db),
     ]);
     const catName = new Map(cats.map((c) => [c.id, c.name]));
     const slugOf = new Map(rows.map((p) => [p.id, p.slug]));
@@ -1130,6 +1132,7 @@ export const adminRouter = router({
           p.kind === "bundle"
             ? boxWorth(comps.filter((c) => c.bundleId === p.id).flatMap((c) => { const it = byId.get(c.productId); return it ? [{ ...it, qty: c.qty }] : []; }))
             : null,
+        rating: ratings.get(p.id) ?? null,
       })),
     };
   }),
