@@ -189,6 +189,8 @@ export const CONTENT_GROUPS = [
       readLess: { label: "Button to fold the product text", value: "Read Less" },
       storyKicker: { label: "Story section: small word above the heading", value: "कथा", hint: "Leave empty for none" },
       storyTitle: { label: "Story section heading", value: "The Story Behind {name}", hint: "{name} = the product name" },
+      storyTime: { label: "Story section: reading time", value: "{n} Min Read", hint: "{n} = minutes, worked out from the story's length" },
+      storyMore: { label: "Story section: button to open the rest (phones)", value: "Keep Reading" },
       faqTitle: { label: "Questions heading", value: "Frequently Asked Questions" },
       faqAsk: { label: "Line under the questions", value: "Still have a question?" },
       faqAskLink: { label: "Link under the questions", value: "Ask Us" },
