@@ -19,9 +19,11 @@ import { parseRichText, type TextBlock } from "@/lib/rich-text";
  * whole story is always in the HTML for search engines. Wide screens show it all and never show the button.
  */
 
-/** Sentences, each keeping its own punctuation and trailing space. */
+/** Sentences, each keeping its own punctuation and trailing space. Falls back to the whole text if splitting would
+ *  change it in any way (nothing may be dropped). */
 function sentences(text: string): string[] {
-  return text.match(/[^.!?।]+(?:[.!?।]+["'”’)\]]*)?\s*/g) ?? [text];
+  const parts = (text.match(/[^.!?।]*[.!?।]+["'”’)\]]*\s*|[^.!?।]+$/g) ?? []).filter(Boolean);
+  return parts.length && parts.join("") === text ? parts : [text];
 }
 
 function Narrated({ text }: { text: string }) {
@@ -59,7 +61,7 @@ function Block({ b, lead }: { b: TextBlock; lead?: boolean }) {
     if (first.length <= 120 && more.length)
       return (
         <p className="vv-story-lead">
-          <span className="vv-story-open vv-s">{first.trim()}</span> <Narrated text={more.join("")} />
+          <span className="vv-story-open font-display vv-s">{first.trim()}</span> <Narrated text={more.join("")} />
         </p>
       );
     return (
@@ -109,12 +111,12 @@ export function ProductStory({ text, title, kicker }: { text: string; title: str
   const render = (list: TextBlock[], offset: number) => list.map((b, i) => <Block key={offset + i} b={b} lead={offset + i === firstPara} />);
 
   return (
-    <section className="vv-story mt-[var(--section-gap)]" aria-labelledby="product-story-title" data-s="product.story">
+    <section className="vv-story mt-[var(--section-gap)]" aria-labelledby="product-story-title">
       <Container>
-        <div className="vv-story-card">
+        <div className="vv-story-card" data-s="product.story">
           <header className="vv-story-head">
             {kicker && (
-              <p className="vv-story-kicker deva" lang="hi">
+              <p className="vv-story-kicker deva text-gulal" lang="hi">
                 {kicker}
               </p>
             )}

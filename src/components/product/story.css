@@ -1,35 +1,39 @@
 /* Product story (story.tsx): a warm card that reads like narration. Theme tokens only.
    Wide screens: heading, reading time and a progress line on the left (sticky), the text on the right.
-   Motion is CSS scroll-driven: each sentence goes from a soft tone to full ink as it crosses the reading line
+   Motion is CSS scroll-driven: each sentence goes from a softer tone (opacity) to full ink as it crosses the reading line
    (a band a little below the middle of the screen) and stays inked. No support or reduced motion = plain text. */
 
 .vv-story {
   --vv-story-bg: color-mix(in oklab, var(--color-gold) 9%, var(--color-paper));
-  --vv-story-soft: color-mix(in oklab, var(--color-ink) 48%, var(--vv-story-bg));
   timeline-scope: --vv-story-read;
 }
 
 .vv-story-card {
   position: relative;
   border-radius: var(--radius-card, 1.25rem);
-  background:
-    radial-gradient(70% 60% at 0% 0%, color-mix(in oklab, var(--color-gold) 10%, transparent), transparent 70%),
-    var(--vv-story-bg);
   border: 1px solid color-mix(in oklab, var(--color-gold) 24%, transparent);
   padding: 1.75rem 1.25rem 2rem;
 }
+
+/* Colours and background sit in :where() so the owner's Style mode ([data-s="product.story"]) always wins. */
+:where(.vv-story-card) {
+  color: var(--color-ink);
+  background:
+    radial-gradient(70% 60% at 0% 0%, color-mix(in oklab, var(--color-gold) 10%, transparent), transparent 70%),
+    var(--vv-story-bg);
+}
+:where(.vv-story-title, .vv-story-sub, .vv-story-open) { color: var(--color-ink); }
+:where(.vv-story-open) { font-family: var(--font-display); }
 
 /* ---- Heading column ---- */
 .vv-story-kicker {
   font-size: 1.375rem;
   line-height: 1.2;
-  color: var(--color-gulal);
 }
 .vv-story-title {
   margin-top: 0.35rem;
   font-size: clamp(1.6rem, 1.3rem + 1.2vw, 2.4rem);
   line-height: 1.12;
-  color: var(--color-ink);
   max-width: 22ch;
 }
 .vv-story-meta {
@@ -53,7 +57,6 @@
   max-width: 36rem;
   font-size: 1.125rem; /* 18px on phones */
   line-height: 1.8;
-  color: var(--color-ink);
   view-timeline: --vv-story-read block;
   view-timeline-inset: 52% 40%;
 }
@@ -62,12 +65,12 @@
 .vv-story-text ul + p,
 .vv-story-rest > p:first-child,
 .vv-story-rest > ul:first-child { margin-top: 1.15em; }
+.vv-story-text > :first-child { margin-top: 0; }
 
 /* The narrator's first words */
 .vv-story-open {
   display: block;
   margin-bottom: 0.55rem;
-  font-family: var(--font-display);
   font-size: 1.55rem;
   line-height: 1.22;
   letter-spacing: var(--tracking-display, 0);
@@ -79,7 +82,6 @@
   max-width: none;
   font-size: 1.35rem;
   line-height: 1.25;
-  color: var(--color-ink);
 }
 .vv-story-sub::before {
   content: "";
@@ -90,7 +92,8 @@
   border-radius: 2px;
   background: linear-gradient(90deg, var(--color-gold), var(--color-gulal));
 }
-.vv-story-sub + p { margin-top: 0.6em; }
+.vv-story-sub + p,
+.vv-story-sub + ul { margin-top: 0.6em; }
 
 .vv-story-list { list-style: none; padding: 0; }
 .vv-story-list li { position: relative; padding-left: 1.4em; }
@@ -212,9 +215,10 @@
     .vv-story-progress { display: none !important; }
   }
 }
+/* Opacity, not colour, so any text colour (theme or the owner's) is kept; 0.7 keeps soft text readable (~6:1). */
 @keyframes vv-story-ink {
-  from { color: var(--vv-story-soft); }
-  to { color: var(--color-ink); }
+  from { opacity: 0.7; }
+  to { opacity: 1; }
 }
 @keyframes vv-story-fill {
   from { transform: scaleX(0); }
