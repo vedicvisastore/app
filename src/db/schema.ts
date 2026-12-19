@@ -761,3 +761,6 @@ export const auditLogs = pgTable(
   },
   (t) => [index("audit_logs_entity_idx").on(t.entity, t.entityId, t.createdAt), index("audit_logs_actor_idx").on(t.actorId, t.createdAt)],
 );
+
+/* Scriptures (Bhagavad Gita reader): own file, see schema-scripture.ts. */
+export * from "./schema-scripture";

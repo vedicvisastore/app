@@ -1,0 +1,92 @@
+{
+ "about": "DRAFT SAMPLE, not published. Written by Claude (AI) from the Sanskrit only (no book, website or app translation used), to show the format. Imported with status Needs Review. VedicVisa's own text, not covered by the Wikisource licence.",
+ "sourceNote": "AI draft from the Sanskrit (Claude), sample for owner review",
+ "verses": [
+  {
+   "chapter": 2,
+   "verse": 47,
+   "en": {
+    "translation": "Your claim is on the work alone, never on what it brings. Do not let the result become your reason for acting, and do not let yourself cling to not acting either.",
+    "words": [
+     { "sa": "कर्मणि", "meaning": "in action, in the work itself" },
+     { "sa": "एव", "meaning": "only" },
+     { "sa": "अधिकारः", "meaning": "rightful claim, say" },
+     { "sa": "ते", "meaning": "your" },
+     { "sa": "मा", "meaning": "not" },
+     { "sa": "फलेषु", "meaning": "in the results" },
+     { "sa": "कदाचन", "meaning": "at any time" },
+     { "sa": "मा", "meaning": "do not" },
+     { "sa": "कर्मफलहेतुः", "meaning": "one whose motive is the fruit of action" },
+     { "sa": "भूः", "meaning": "become" },
+     { "sa": "मा", "meaning": "let there not be" },
+     { "sa": "ते", "meaning": "your" },
+     { "sa": "सङ्गः", "meaning": "attachment" },
+     { "sa": "अस्तु", "meaning": "let there be" },
+     { "sa": "अकर्मणि", "meaning": "to not acting" }
+    ],
+    "explanation": "Krishna separates two things we usually tie together: the work in front of us and what comes of it. The first is ours to do, and to do well. The second depends on many things we do not control.\n\nThe verse then closes two exits. One is acting only for the reward, which makes us anxious while we work and bitter when it doesn't come. The other is giving up action because the reward is uncertain. Neither is the way out.\n\n## Living It\n- Before a task, name what is in your hands today, and put your full attention there.\n- When the result comes, good or bad, treat it as information for the next step, not as a verdict on you.\n\nMost traditional readings agree on the plain sense of this verse. They differ on its aim: some see action done this way as the path itself, others as what clears the mind for knowledge."
+   },
+   "hi": {
+    "translation": "तुम्हारा अधिकार केवल कर्म पर है, उसके फल पर कभी नहीं। फल को अपने कर्म का कारण मत बनने दो, और कर्म न करने से भी लगाव मत रखो।",
+    "words": [
+     { "sa": "कर्मणि", "meaning": "कर्म में, काम में ही" },
+     { "sa": "एव", "meaning": "ही, केवल" },
+     { "sa": "अधिकारः", "meaning": "अधिकार" },
+     { "sa": "ते", "meaning": "तुम्हारा" },
+     { "sa": "मा", "meaning": "नहीं" },
+     { "sa": "फलेषु", "meaning": "फलों में" },
+     { "sa": "कदाचन", "meaning": "कभी भी" },
+     { "sa": "मा", "meaning": "मत" },
+     { "sa": "कर्मफलहेतुः", "meaning": "कर्म के फल को कारण बनाने वाला" },
+     { "sa": "भूः", "meaning": "बनो" },
+     { "sa": "मा", "meaning": "न हो" },
+     { "sa": "ते", "meaning": "तुम्हारा" },
+     { "sa": "सङ्गः", "meaning": "लगाव, आसक्ति" },
+     { "sa": "अस्तु", "meaning": "हो" },
+     { "sa": "अकर्मणि", "meaning": "कर्म न करने में" }
+    ],
+    "explanation": "श्रीकृष्ण यहाँ दो बातों को अलग करते हैं जिन्हें हम अक्सर एक मान लेते हैं: सामने का काम, और उससे निकलने वाला परिणाम। काम हमारे हाथ में है, उसे पूरे मन से करना हमारा हिस्सा है। परिणाम बहुत सी ऐसी बातों पर टिका है जो हमारे वश में नहीं।\n\nफिर यह श्लोक दो रास्ते बंद करता है। एक, केवल फल के लिए काम करना, जिससे काम के समय चिंता और फल न मिलने पर कड़वाहट आती है। दूसरा, फल पक्का न होने के कारण काम ही छोड़ देना। दोनों में से कोई भी समाधान नहीं।\n\n## जीवन में\n- किसी काम से पहले देखो कि आज तुम्हारे हाथ में क्या है, और पूरा ध्यान वहीं लगाओ।\n- परिणाम अच्छा हो या बुरा, उसे अगले कदम की सीख मानो, अपने ऊपर फैसला नहीं।\n\nपरंपरागत व्याख्याएँ इस श्लोक के सीधे अर्थ पर एक हैं। उनका अंतर इसके लक्ष्य पर है: कुछ इसे ही मार्ग मानते हैं, कुछ इसे मन को ज्ञान के लिए शुद्ध करने वाला साधन।"
+   }
+  },
+  {
+   "chapter": 2,
+   "verse": 48,
+   "en": {
+    "translation": "Steady in yoga, Dhananjaya, do your work and let go of clinging. Stay the same whether it succeeds or fails. This evenness is what is called yoga.",
+    "words": [
+     { "sa": "योगस्थः", "meaning": "steady in yoga" },
+     { "sa": "कुरु", "meaning": "do, carry out" },
+     { "sa": "कर्माणि", "meaning": "actions, your work" },
+     { "sa": "सङ्गम्", "meaning": "attachment, clinging" },
+     { "sa": "त्यक्त्वा", "meaning": "having let go of" },
+     { "sa": "धनंजय", "meaning": "Dhananjaya, \"winner of wealth\" (Arjuna)" },
+     { "sa": "सिद्ध्यसिद्ध्योः", "meaning": "in success and in failure" },
+     { "sa": "समः", "meaning": "even, the same" },
+     { "sa": "भूत्वा", "meaning": "having become" },
+     { "sa": "समत्वम्", "meaning": "evenness of mind" },
+     { "sa": "योगः", "meaning": "yoga" },
+     { "sa": "उच्यते", "meaning": "is called" }
+    ],
+    "explanation": "The previous verse said where our claim lies. This one says how to stand while we work: steady, and the same in success and failure.\n\nHere yoga is not a posture or a practice set apart from life. It is defined in one word, samatvam, evenness. A mind that rises with every win and falls with every loss is pulled around by results; an even mind can give the work its full attention.\n\n## Living It\n- Notice the moment a result lands and you feel lifted or crushed. Pause there, and return to the next piece of work.\n\nThis is one of the verses where the Gita gives its own definition of yoga; a little later (2.50) it adds that yoga is skill in action."
+   },
+   "hi": {
+    "translation": "हे धनंजय, योग में स्थिर होकर, लगाव छोड़कर अपने कर्म करो। सफलता हो या असफलता, दोनों में एक-से रहो। यही समता योग कहलाती है।",
+    "words": [
+     { "sa": "योगस्थः", "meaning": "योग में स्थिर" },
+     { "sa": "कुरु", "meaning": "करो" },
+     { "sa": "कर्माणि", "meaning": "कर्म, अपने काम" },
+     { "sa": "सङ्गम्", "meaning": "लगाव, आसक्ति" },
+     { "sa": "त्यक्त्वा", "meaning": "छोड़कर" },
+     { "sa": "धनंजय", "meaning": "हे धनंजय (अर्जुन)" },
+     { "sa": "सिद्ध्यसिद्ध्योः", "meaning": "सफलता और असफलता में" },
+     { "sa": "समः", "meaning": "एक-सा, सम" },
+     { "sa": "भूत्वा", "meaning": "होकर" },
+     { "sa": "समत्वम्", "meaning": "समता, मन का संतुलन" },
+     { "sa": "योगः", "meaning": "योग" },
+     { "sa": "उच्यते", "meaning": "कहा जाता है" }
+    ],
+    "explanation": "पिछले श्लोक ने बताया कि हमारा अधिकार कहाँ है। यह श्लोक बताता है कि काम करते समय कैसे खड़े रहें: स्थिर, और सफलता-असफलता में एक-से।\n\nयहाँ योग कोई आसन या जीवन से अलग साधना नहीं है। इसे एक शब्द में बताया गया है: समत्व, यानी समता। जो मन हर जीत पर उछलता और हर हार पर गिरता है, वह परिणामों से खिंचता रहता है; सम मन काम को पूरा ध्यान दे पाता है।\n\n## जीवन में\n- जब कोई परिणाम आए और मन बहुत उठे या बैठ जाए, वहीं एक पल रुको, और अगले काम पर लौट आओ।\n\nयह उन श्लोकों में से है जहाँ गीता स्वयं योग की परिभाषा देती है; थोड़ा आगे (2.50) वह कहती है कि कर्मों में कुशलता ही योग है।"
+   }
+  }
+ ]
+}

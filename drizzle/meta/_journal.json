@@ -113,6 +113,13 @@
       "when": 1797657477933,
       "tag": "0015_events",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797657928664,
+      "tag": "0016_scriptures",
+      "breakpoints": true
     }
   ]
 }
