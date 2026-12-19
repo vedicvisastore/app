@@ -1,5 +1,5 @@
 "use client";
-import { LifeBuoy, Star, PackagePlus, GalleryHorizontal, PanelTop, Users, CalendarHeart, Map as MapIcon, Megaphone, Palette, Type, BadgePercent, Boxes, FileSpreadsheet, FolderTree, LayoutDashboard, Menu, Package, Settings, ShoppingCart, Store, X } from "lucide-react";
+import { LifeBuoy, Star, PackagePlus, GalleryHorizontal, PanelTop, Users, CalendarHeart, Map as MapIcon, Megaphone, Music, Palette, Type, BadgePercent, Boxes, FileSpreadsheet, FolderTree, LayoutDashboard, Menu, Package, Settings, ShoppingCart, Store, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -19,6 +19,7 @@ const NAV: { title?: string; items: NavItem[] }[] = [
       { href: "/admin/orders", label: "Orders", icon: ShoppingCart },
       { href: "/admin/customers", label: "Customers", icon: Users },
       { href: "/admin/support", label: "Support", icon: LifeBuoy },
+      { href: "/admin/events", label: "Event enquiries", icon: Music },
       { href: "/admin/analytics", label: "Analytics", icon: MapIcon },
     ],
   },
@@ -68,7 +69,8 @@ export function AdminShell({ email, children }: { email: string; children: React
   // Sold-out items that stop a box, set or item from selling, next to "Restock".
   const soldOut = useQuery({ ...trpc.admin.restockCount.queryOptions(), refetchInterval: 120_000 }).data ?? 0;
   const toApprove = useQuery({ ...trpc.reviewsAdmin.pendingCount.queryOptions(), refetchInterval: 120_000 }).data ?? 0;
-  const badge: Record<string, [number, string]> = { "/admin/support": [waiting, "waiting for a reply"], "/admin/restock": [soldOut, "sold out"], "/admin/reviews": [toApprove, "reviews to approve"] };
+  const unseenEnquiries = useQuery({ ...trpc.eventsAdmin.counts.queryOptions(), refetchInterval: 120_000 }).data?.unseen ?? 0;
+  const badge: Record<string, [number, string]> = { "/admin/events": [unseenEnquiries, "new event enquiries"], "/admin/support": [waiting, "waiting for a reply"], "/admin/restock": [soldOut, "sold out"], "/admin/reviews": [toApprove, "reviews to approve"] };
 
   const nav = (
     <nav className="flex flex-1 flex-col gap-4" aria-label="Admin">

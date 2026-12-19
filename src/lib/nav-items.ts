@@ -9,7 +9,7 @@
  */
 
 /** Built-in menu items the owner can hide or move. Help's children live in a second list. */
-export const TOP_BUILTINS = ["shop", "boxes", "items", "kits", "newLaunches", "deals", "customPages", "about", "help"] as const;
+export const TOP_BUILTINS = ["shop", "boxes", "items", "kits", "newLaunches", "deals", "customPages", "events", "about", "help"] as const;
 export const HELP_BUILTINS = ["track", "orders", "contact", "shipping"] as const;
 export type TopBuiltin = (typeof TOP_BUILTINS)[number];
 export type HelpBuiltin = (typeof HELP_BUILTINS)[number];
@@ -24,6 +24,7 @@ export const BUILTIN_INFO: Record<BuiltinId, { label: string; hint: string }> = 
   newLaunches: { label: "New Launches", hint: "/new" },
   deals: { label: "Deals", hint: "/deals" },
   customPages: { label: "Custom Pages", hint: "Pages from Custom pages marked “show in menu” (max 2)" },
+  events: { label: "Sankirtan Events", hint: "/events (event enquiries)" },
   about: { label: "About Us", hint: "/about" },
   help: { label: "Help", hint: "Opens the help links below" },
   track: { label: "Track Order", hint: "/track" },

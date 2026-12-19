@@ -33,7 +33,7 @@ export const adminMenuRouter = router({
     const pick = settings.menuCategories;
     const menuCats = (pick.length ? pick.map((slug) => cats.find((c) => c.slug === slug)).filter((c) => !!c) : cats).filter((c) => c.slug !== "bhakti-boxes-kits");
     return {
-      labels: { shop: nav.shop, boxes: nav.boxes, items: nav.items, kits: nav.kits, newLaunches: nav.newLaunches, deals: nav.deals, customPages: "Custom Pages", about: nav.about, help: nav.help, track: nav.track, orders: nav.orders, contact: nav.contact, shipping: nav.shipping },
+      labels: { shop: nav.shop, boxes: nav.boxes, items: nav.items, kits: nav.kits, newLaunches: nav.newLaunches, deals: nav.deals, customPages: "Custom Pages", events: nav.events, about: nav.about, help: nav.help, track: nav.track, orders: nav.orders, contact: nav.contact, shipping: nav.shipping },
       sets,
       menuPages: fests.filter((f) => f.showInMenu).slice(0, 2).map((f) => ({ name: f.name, slug: f.slug })),
       categoryCount: menuCats.length,
@@ -44,6 +44,7 @@ export const adminMenuRouter = router({
           ["Shop (everything)", "/shop"],
           [nav.newLaunches, "/new"],
           [nav.deals, "/deals"],
+          [nav.events, "/events"],
           [nav.about, "/about"],
           [nav.contact, "/contact"],
           [nav.track, "/track"],

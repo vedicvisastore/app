@@ -1,5 +1,5 @@
 "use client";
-import { BadgePercent, BookOpen, CalendarHeart, Link2, ChevronDown, ChevronRight, Home, LayoutGrid, type LucideIcon, Menu, MessageCircle, Package, RotateCcw, Search, ShoppingBag, Sparkles, Truck, User, X } from "lucide-react";
+import { BadgePercent, BookOpen, CalendarHeart, Link2, ChevronDown, ChevronRight, Home, LayoutGrid, type LucideIcon, Menu, MessageCircle, Music, Package, RotateCcw, Search, ShoppingBag, Sparkles, Truck, User, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -125,6 +125,7 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
     { id: "new", label: L("newLaunches", copy.newLaunches), href: "/new", icon: Sparkles, hint: copy.newHint, chip: true },
     ...(promotions ? [{ id: "deals", label: L("deals", copy.deals), href: "/deals", dot: "bg-gulal", icon: BadgePercent, hint: copy.dealsHint, chip: true, tone: "gulal" } as NavEntry] : []),
     ...festivals.map((f) => ({ id: `page:${f.slug}`, label: f.name, href: `/c/${f.slug}`, dot: DOT[f.accent] ?? "bg-gulal", icon: CalendarHeart, hint: copy.specialHint, chip: true })),
+    { id: "events", label: L("events", copy.events), href: "/events", icon: Music, hint: copy.eventsHint, chip: true },
     { id: "about", label: L("about", copy.about), href: "/about", icon: BookOpen, hint: copy.aboutHint, chip: true },
     {
       id: "help",

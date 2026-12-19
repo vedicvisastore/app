@@ -5,7 +5,7 @@
  */
 import { and, count, desc, eq, gte, ilike, inArray, isNotNull, notInArray, or, sql } from "drizzle-orm";
 import type { DB } from "@/db/connect";
-import { discounts, orderItems, orders, products, users } from "@/db/schema";
+import { discounts, eventEnquiries, orderItems, orders, products, users } from "@/db/schema";
 import { discountState } from "@/lib/discount-status";
 import { restockReport } from "./restock";
 import { pendingReviewCount } from "./reviews";
@@ -54,6 +54,7 @@ export async function dashboardData(db: DB, now = new Date()) {
     tickets,
     reviews,
     restock,
+    enquiries,
   ] = await Promise.all([
     db
       .select({ t1n: t1.n, t1t: t1.total, t0n: t0.n, t0t: t0.total, w1n: w1.n, w1t: w1.total, w0n: w0.n, w0t: w0.total, m1n: m1.n, m1t: m1.total, m0n: m0.n, m0t: m0.total })
@@ -134,6 +135,13 @@ export async function dashboardData(db: DB, now = new Date()) {
     openTicketCount(db),
     pendingReviewCount(db),
     restockReport(db),
+    // Event enquiries waiting for first contact, and follow-ups that are due.
+    db
+      .select({
+        waiting: sql<number>`count(*) filter (where ${eventEnquiries.status} in ('new','contact_pending'))`.mapWith(Number),
+        followUps: sql<number>`count(*) filter (where ${eventEnquiries.followUpAt} <= now() and ${eventEnquiries.status} not in ('cancelled','not_proceeding','completed'))`.mapWith(Number),
+      })
+      .from(eventEnquiries),
   ]);
 
   const period = (n: number, total: number, pn: number, ptotal: number) => ({ orders: n, total, prevOrders: pn, prevTotal: ptotal });
@@ -162,6 +170,8 @@ export async function dashboardData(db: DB, now = new Date()) {
       unpaid: status.pending_payment ?? 0,
       tickets,
       reviews,
+      enquiries: enquiries[0]?.waiting ?? 0,
+      enquiryFollowUps: enquiries[0]?.followUps ?? 0,
       soldOut: restock.soldOut.length,
       boxesOut: restock.boxesOut,
       low: restock.low.length,
