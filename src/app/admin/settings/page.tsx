@@ -73,6 +73,13 @@ export default function SettingsPage() {
               </span>
               <Toggle checked={s.assistant ?? true} onChange={(on) => setS({ ...s, assistant: on })} label={(s.assistant ?? true) ? "On" : "Off"} />
             </div>
+            <div className="flex items-start justify-between gap-4 rounded-xl border border-line p-4">
+              <span>
+                <span className="block font-semibold">Show Offers and Discounts</span>
+                <span className="block text-sm text-ink-soft">Sales, struck-out MRP and “% off” tags, “Ends in” timers, the Deals page, coupon codes, cart offers and “You save” lines. Turn it off and shoppers see plain prices only, and no sale, coupon or cart offer is applied at checkout. Your offers stay saved.</span>
+              </span>
+              <Toggle checked={s.promotions ?? true} onChange={(on) => setS({ ...s, promotions: on })} label={(s.promotions ?? true) ? "On" : "Off"} />
+            </div>
             <Field label="Ticket copies go to" hint="One email an hour at most, only when there are new support messages. Leave empty to send no copies.">
               <input type="email" value={s.ticketCopyEmail ?? ""} onChange={(e) => setS({ ...s, ticketCopyEmail: e.target.value.trim() })} className="field" placeholder="support@vedicvisa.com" />
             </Field>
@@ -95,7 +102,7 @@ export default function SettingsPage() {
               </Field>
             </div>
             <Field label="Sender phone" hint="Printed on invoices and shipping labels. India Post asks for the sender's mobile number.">
-              <input value={s.businessPhone} onChange={(e) => setS({ ...s, businessPhone: e.target.value })} className="field" inputMode="tel" maxLength={20} placeholder="+91 9468911388" />
+              <input value={s.businessPhone} onChange={(e) => setS({ ...s, businessPhone: e.target.value })} className="field" inputMode="tel" maxLength={20} placeholder="+91 00000 00000" />
             </Field>
             <Field label="Return address" hint="Where undelivered parcels come back to. Put each line on its own line, with the pincode.">
               <textarea value={s.businessAddress} onChange={(e) => setS({ ...s, businessAddress: e.target.value })} className="field min-h-24" rows={4} placeholder={"Shop 12, Gali No. 4, Laxmi Nagar\nNew Delhi, Delhi 110092"} />

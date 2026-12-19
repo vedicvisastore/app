@@ -10,6 +10,9 @@ export function CouponField({ quote }: { quote: Quote | undefined }) {
   const cart = useCart();
   const [code, setCode] = useState("");
   const applied = quote?.coupon?.applied;
+  // Offers and discounts switched off (Admin → Settings): no coupon field; the server ignores codes anyway.
+  // Hidden until the first quote says which, so it never flashes in and out.
+  if (!quote?.promotions) return null;
 
   if (cart.coupon && quote?.coupon)
     return (

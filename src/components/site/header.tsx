@@ -28,9 +28,11 @@ type Props = {
   festivals: MenuFestival[];
   /** Owner's menu edits (Admin → Shop menu → Main Menu): order, hidden items, extra links. Empty = default menu. */
   menuItems?: MenuItemSetting[];
+  /** Admin → Settings → Show Offers and Discounts. false = no Deals item anywhere in the menu. */
+  promotions?: boolean;
 };
 
-export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, sets, festivals, menuItems }: Props) {
+export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, sets, festivals, menuItems, promotions = true }: Props) {
   const copy = useContent().nav;
   const logo = useImages()["brand.logo"];
   const cart = useCart();
@@ -121,7 +123,7 @@ export function Header({ ribbon, ribbonSeconds, signedIn, isAdmin, categories, s
     ...[boxes, items].filter((s) => !!s).map(setLeaf),
     ...(kits.length ? [{ id: "kits", label: L("kits", copy.kits), items: kits.map(setLeaf) }] : []),
     { id: "new", label: L("newLaunches", copy.newLaunches), href: "/new", icon: Sparkles, hint: copy.newHint, chip: true },
-    { id: "deals", label: L("deals", copy.deals), href: "/deals", dot: "bg-gulal", icon: BadgePercent, hint: copy.dealsHint, chip: true, tone: "gulal" },
+    ...(promotions ? [{ id: "deals", label: L("deals", copy.deals), href: "/deals", dot: "bg-gulal", icon: BadgePercent, hint: copy.dealsHint, chip: true, tone: "gulal" } as NavEntry] : []),
     ...festivals.map((f) => ({ id: `page:${f.slug}`, label: f.name, href: `/c/${f.slug}`, dot: DOT[f.accent] ?? "bg-gulal", icon: CalendarHeart, hint: copy.specialHint, chip: true })),
     { id: "about", label: L("about", copy.about), href: "/about", icon: BookOpen, hint: copy.aboutHint, chip: true },
     {

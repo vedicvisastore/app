@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { BadgePercent, Truck } from "lucide-react";
 import { ProductCard } from "@/components/product/cards";
 import { PageIntro, ProductGrid, SectionTitle } from "@/components/site/page-intro";
@@ -20,7 +21,9 @@ function offerLine(o: Offer) {
 
 export default async function DealsPage() {
   const trpc = await api();
-  const [{ products, offers }, { content }] = await Promise.all([trpc.catalog.deals(), getSite()]);
+  const [{ products, offers }, { content }, settings] = await Promise.all([trpc.catalog.deals(), getSite(), trpc.catalog.settings()]);
+  // Offers and discounts switched off (Admin → Settings): there is no Deals page.
+  if (settings.promotions === false) notFound();
   const c = content.pages;
   return (
     <>

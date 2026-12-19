@@ -367,7 +367,7 @@ export function CartDrawer() {
                 onClick={() => cart.setOpen(false)}
                 className="block text-center text-sm font-bold text-ink-soft hover:text-royal"
               >
-                View cart and apply a coupon
+                {quote?.promotions === false ? "View Cart" : "View cart and apply a coupon"}
               </Link>
             </div>
           </>

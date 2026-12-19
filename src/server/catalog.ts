@@ -4,6 +4,7 @@ import { discountState } from "@/lib/discount-status";
 import { nsKey, secondsUntilNext, sharedCached } from "./cache";
 import { redisEnabled, redisPipeline } from "./redis";
 import { ratingSummaries } from "./reviews";
+import { getSettings } from "./settings";
 import type { RatingSummary } from "@/lib/reviews";
 
 /** JSON (Redis) turns Dates into strings: turn the named fields back into Dates. */
@@ -31,8 +32,15 @@ export function discountApplies(d: Pick<Discount, "productIds" | "categoryIds">,
   return d.productIds.includes(p.id) || (p.categoryId != null && d.categoryIds.includes(p.categoryId));
 }
 
-/** Live sales/offers/coupons plus when the next one starts or ends (the cache must not outlive that moment). */
-function discountInfo(db: DB) {
+/** Admin → Settings → Show Offers and Discounts. Off = no sale, coupon or cart offer anywhere (server-enforced). */
+export async function promotionsOn(db: DB) {
+  return (await getSettings(db)).promotions !== false;
+}
+
+/** Live sales/offers/coupons plus when the next one starts or ends (the cache must not outlive that moment).
+ * With promotions switched off there are none: every price is the plain product price. */
+async function discountInfo(db: DB): Promise<{ live: Discount[]; nextChange: string | null }> {
+  if (!(await promotionsOn(db))) return { live: [], nextChange: null };
   return sharedCached(
     "discounts",
     {
@@ -57,8 +65,10 @@ export async function liveDiscounts(db: DB) {
   return (await discountInfo(db)).live;
 }
 
-/** Best live "sale" for a product → selling price, plus the price to strike through. */
-export function effectivePrice(p: Pick<Product, "id" | "categoryId" | "price" | "mrp">, sales: Discount[]) {
+/** Best live "sale" for a product → selling price, plus the price to strike through.
+ * promotions false (setting off): the plain price, nothing struck through. */
+export function effectivePrice(p: Pick<Product, "id" | "categoryId" | "price" | "mrp">, sales: Discount[], promotions = true) {
+  if (!promotions) return { price: p.price, mrp: null, saleLabel: null, saleEndsAt: null };
   let best = p.price;
   let label: string | null = null;
   let endsAt: number | null = null;
@@ -159,7 +169,7 @@ async function scores(db: DB) {
  */
 export async function listStoreProducts(db: DB): Promise<CardProduct[]> {
   const r = await sharedCached(
-    "store-products:v5", // v5: rating
+    "store-products:v6", // v6: promotions switch
     {
       memoryMs: 20_000,
       ttl: (r) => secondsUntilNext([r.nextChange, ...r.list.filter((p) => p.upcoming).map((p) => p.launchAt)]),
@@ -177,7 +187,7 @@ export async function listStoreProducts(db: DB): Promise<CardProduct[]> {
 }
 
 async function loadStoreProducts(db: DB): Promise<CardProduct[]> {
-  const [rows, sc, discs, ratings] = await Promise.all([
+  const [rows, sc, discs, ratings, promos] = await Promise.all([
     db
       .select({ p: products, catName: categories.name, catSlug: categories.slug })
       .from(products)
@@ -187,6 +197,7 @@ async function loadStoreProducts(db: DB): Promise<CardProduct[]> {
     scores(db),
     liveDiscounts(db),
     ratingSummaries(db),
+    promotionsOn(db),
   ]);
   const ids = rows.map((r) => r.p.id);
   const comps = ids.length
@@ -202,7 +213,7 @@ async function loadStoreProducts(db: DB): Promise<CardProduct[]> {
   const cards = rows.map(({ p, catName, catSlug }) => {
     const all = comps.filter((c) => c.bundleId === p.id);
     const mine = all.filter((c) => c.visibility === "public");
-    const ep = effectivePrice(p, sales);
+    const ep = effectivePrice(p, sales, promos);
     return {
       id: p.id,
       name: p.name,
@@ -218,7 +229,8 @@ async function loadStoreProducts(db: DB): Promise<CardProduct[]> {
       categoryName: catName,
       categorySlug: catSlug,
       itemCount: mine.reduce((s, c) => s + c.qty, 0),
-      worth: boxWorth(all),
+      // "Worth ₹X separately" is a savings claim: none with promotions off (0 hides the line).
+      worth: promos ? boxWorth(all) : 0,
       available: avail.get(p.id) ?? null,
       trending: false,
       pinned: p.pinRank != null,
@@ -282,7 +294,7 @@ export function filterProducts(all: CardProduct[], f: ShopQuery) {
 /** Product page data: cached like the catalogue (per product), so a popular page doesn't mean repeated queries. */
 export async function productDetail(db: DB, slug: string, countView = true) {
   const p = await sharedCached(
-    `product:v7:${slug}`, // v7: story field
+    `product:v8:${slug}`, // v8: promotions switch
     {
       memoryMs: 20_000,
       ttl: (d) => (d ? secondsUntilNext([d.nextChange, d.upcoming ? d.launchAt : null]) : 900),
@@ -327,9 +339,9 @@ async function loadProductDetail(db: DB, slug: string) {
           .innerJoin(products, eq(products.id, bundleItems.productId))
           .where(eq(bundleItems.bundleId, p.id))
       : [];
-  const info = await discountInfo(db);
+  const [info, promos] = await Promise.all([discountInfo(db), promotionsOn(db)]);
   const sales = info.live.filter((d) => d.kind === "sale");
-  const ep = effectivePrice(p, sales);
+  const ep = effectivePrice(p, sales, promos);
   const avail = (await availability(db, [p])).get(p.id) ?? null;
   const visible = components.filter((c) => c.visibility === "public");
   // Bundles this item is part of
@@ -340,7 +352,7 @@ async function loadProductDetail(db: DB, slug: string) {
           .from(bundleItems)
           .innerJoin(products, eq(products.id, bundleItems.bundleId))
           .where(and(eq(bundleItems.productId, p.id), eq(products.visibility, "public")))
-          .then((rows) => rows.map((b) => ({ slug: b.slug, name: b.name, image: b.image, price: effectivePrice(b, sales).price })))
+          .then((rows) => rows.map((b) => ({ slug: b.slug, name: b.name, image: b.image, price: effectivePrice(b, sales, promos).price })))
       : [];
   return {
     id: p.id,
@@ -362,7 +374,7 @@ async function loadProductDetail(db: DB, slug: string) {
     saleEndsAt: ep.saleEndsAt,
     available: avail,
     components: visible.map(({ visibility: _v, ...c }) => c),
-    worth: boxWorth(components),
+    worth: promos ? boxWorth(components) : 0,
     partOf,
     upcoming: isUpcoming(p),
     boxOnly: p.kind === "single" && p.boxOnly,

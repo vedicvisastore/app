@@ -37,6 +37,8 @@ export type Quote = {
   total: number;
   coupon: { code: string; applied: boolean; message: string } | null;
   problems: string[];
+  /** Admin → Settings → Show Offers and Discounts. false = no sales, coupons or cart offers (hide the coupon field). */
+  promotions: boolean;
 };
 
 function amountFor(d: Discount, lines: QuoteLine[], subtotal: number) {
@@ -56,6 +58,8 @@ export async function quoteCart(
   input: { lines: CartLineInput[]; couponCode?: string | null; userId?: number | null },
 ): Promise<Quote> {
   const settings = await getSettings(db);
+  // Promotions off: plain prices, no cart offers, and any coupon code (an old cart, a direct API call) is ignored.
+  const promotions = settings.promotions !== false;
   const merged = new Map<number, number>();
   for (const l of input.lines) if (l.qty > 0) merged.set(l.productId, Math.min(20, (merged.get(l.productId) ?? 0) + Math.floor(l.qty)));
   const ids = [...merged.keys()];
@@ -63,13 +67,13 @@ export async function quoteCart(
   const rows = ids.length
     ? await db.select().from(products).where(and(inArray(products.id, ids), eq(products.visibility, "public")))
     : [];
-  const discs = await liveDiscounts(db);
+  const discs = promotions ? await liveDiscounts(db) : [];
   const sales = discs.filter((d) => d.kind === "sale");
   const avail = await availability(db, rows);
   const problems: string[] = [];
 
   const lines: QuoteLine[] = rows.map((p) => {
-    const ep = effectivePrice(p, sales);
+    const ep = effectivePrice(p, sales, promotions);
     const qty = merged.get(p.id)!;
     const available = avail.get(p.id) ?? null;
     if (p.kind === "single" && p.boxOnly) problems.push(`${p.name} comes only inside a box or set. Remove it to continue.`);
@@ -137,7 +141,7 @@ export async function quoteCart(
 
   // Coupon
   let coupon: Quote["coupon"] = null;
-  const code = input.couponCode?.trim().toUpperCase();
+  const code = promotions ? input.couponCode?.trim().toUpperCase() : undefined;
   if (code) {
     const [d] = await db.select().from(discounts).where(and(eq(discounts.kind, "coupon"), sql`upper(${discounts.code}) = ${code}`)).limit(1);
     let message = "";
@@ -187,5 +191,6 @@ export async function quoteCart(
     total: after + shippingFee,
     coupon,
     problems,
+    promotions,
   };
 }

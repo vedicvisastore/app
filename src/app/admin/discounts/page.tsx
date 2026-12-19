@@ -1,6 +1,7 @@
 "use client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { Button, Spinner , PageLoader } from "@/components/ui";
 import { Select } from "@/components/select";
@@ -81,6 +82,7 @@ export default function DiscountsPage() {
   const { data, isLoading } = useQuery(trpc.admin.discounts.queryOptions());
   const products = useQuery(trpc.admin.products.queryOptions({ visibility: "public" }));
   const cats = useQuery(trpc.admin.categories.queryOptions());
+  const settings = useQuery(trpc.admin.settings.queryOptions());
   const [d, setD] = useState<Draft | null>(null);
   const invalidate = () => qc.invalidateQueries({ queryKey: trpc.admin.discounts.queryKey() });
   const save = useMutation(trpc.admin.saveDiscount.mutationOptions({ onSuccess: () => { invalidate(); toast("Offer saved"); setD(null); }, onError: (e) => toast(e.message, "error") }));
@@ -100,6 +102,12 @@ export default function DiscountsPage() {
         ))}
       />
 
+      {settings.data?.promotions === false && (
+        <p role="status" className="mb-6 rounded-xl border border-gulal/30 bg-gulal-soft px-4 py-3 text-sm">
+          <span className="font-semibold">Offers are switched off.</span> Shoppers see plain prices and none of these sales, coupons or cart offers apply at checkout. Turn them back on in{" "}
+          <Link href="/admin/settings" className="font-semibold text-royal underline">Settings → Show Offers and Discounts</Link>.
+        </p>
+      )}
       {isLoading && <PageLoader />}
       <div className="grid gap-6 xl:grid-cols-[1.3fr_1fr]">
         <div className="space-y-6">

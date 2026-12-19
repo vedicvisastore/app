@@ -11,7 +11,7 @@ import { and, eq, gt, inArray, lte, or, sql } from "drizzle-orm";
 import type { DB } from "@/db/connect";
 import { orderItems, orders, products, pushSubscriptions, stockAlerts, type StockAlert } from "@/db/schema";
 import { inr } from "@/lib/utils";
-import { availability, effectivePrice, isUpcoming, liveDiscounts } from "./catalog";
+import { availability, effectivePrice, isUpcoming, liveDiscounts, promotionsOn } from "./catalog";
 import { alertEmail } from "./email";
 import { env } from "./env";
 import { ringPush } from "./web-push";
@@ -85,6 +85,7 @@ export async function processStockAlerts(db: DB, now = new Date()) {
   const byId = new Map(rows.map((p) => [p.id, p]));
   const avail = await availability(db, rows);
   const sales = (await liveDiscounts(db)).filter((d) => d.kind === "sale");
+  const promos = await promotionsOn(db);
   const buyable = (id: number) => {
     const p = byId.get(id);
     return !!p && p.visibility === "public" && !isUpcoming(p) && !(p.kind === "single" && p.boxOnly) && avail.get(id) !== 0;
@@ -106,7 +107,7 @@ export async function processStockAlerts(db: DB, now = new Date()) {
       continue;
     }
     const n = a.sentCount + 1;
-    const ep = effectivePrice(p, sales);
+    const ep = effectivePrice(p, sales, promos);
     const ok = await alertEmail(a.email, {
       n,
       name: p.name,

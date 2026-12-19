@@ -50,6 +50,9 @@ export type StoreSettings = {
   menuItems: MenuItemSetting[];
   /** New shopper reviews go live without approval. Off = they wait in Admin → Reviews. */
   reviewsAutoPublish: boolean;
+  /** Offers and discounts shown to shoppers (sales, struck MRP, % off, coupons, cart offers, Deals, savings lines).
+   * Off = plain prices only; the server ignores every sale, coupon and cart offer. Discounts stay saved. */
+  promotions: boolean;
 };
 
 export const DEFAULT_SETTINGS: StoreSettings = {
@@ -70,13 +73,14 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   businessName: "Paawan Sharma (VedicVisa)",
   businessAddress: "E-127, Shastri Nagar\nAjmer, Rajasthan - 305001",
   gstin: "",
-  businessPhone: "+91 9468911388",
+  businessPhone: "+91 00000 00000",
   ticketCopyEmail: "support@vedicvisa.com",
   eventAlertEmail: "",
   privacyEmail: "privacy@vedicvisa.com",
   assistant: true,
   menuItems: [],
   reviewsAutoPublish: false,
+  promotions: true,
 };
 
 /** Accepts a handle (@vedicvisa) or a full URL and returns a safe https link, or null. */

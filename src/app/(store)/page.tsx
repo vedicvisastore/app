@@ -39,7 +39,8 @@ export default async function Home() {
   const onOffer = deals.products.filter((p) => p.available !== 0).slice(0, 10);
   const fresh = all.filter((p) => !p.boxOnly).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 10);
   const bestPct = onOffer.reduce((m, p) => Math.max(m, p.mrp ? Math.round(((p.mrp - p.price) / p.mrp) * 100) : 0), 0);
-  const offerChips = [
+  // Admin → Settings → Show Offers and Discounts off: no offer chips (deals are already empty from the server).
+  const offerChips = settings.promotions === false ? [] : [
     ...deals.offers.map((o) => ({
       kind: "offer" as const,
       text:

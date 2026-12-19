@@ -1029,6 +1029,7 @@ export const adminRouter = router({
         eventAlertEmail: z.union([z.literal(""), z.email("Enter a valid email for event enquiry alerts")]).optional(),
         privacyEmail: z.union([z.literal(""), z.email("Enter a valid email for privacy and complaints")]).optional(),
         assistant: z.boolean().optional(),
+        promotions: z.boolean().optional(),
         gstin: z
           .string()
           .trim()
