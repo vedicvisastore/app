@@ -30,10 +30,10 @@ export type PricingRules = {
   extraIncrementMinutes: number;
   /** Price of one extra-time block. No default: null = needs admin. */
   extraIncrementRate: Paise | null;
-  /** Mode B: combined travel + food per travelling person. */
+  /** Mode B: combined travel + food per travelling person for the WHOLE trip (owner 2026-12-19: not per day). */
   modeBPerPerson: Paise | null;
-  /** Whether the mode B amount is per trip or per trip day (owner to confirm; spec says per trip). */
-  modeBBasis: "trip" | "day";
+  /** Always "trip" (owner 2026-12-19). Kept so stored rules and old snapshots still read. */
+  modeBBasis: "trip";
   /** Mode A food allowance per travelling person per trip day. */
   foodPerDay: Paise | null;
   /** Reference prices for hiring an instrument locally (shown as hints; the admin enters the actual quote). */
@@ -169,7 +169,7 @@ export function computeQuote(rules: PricingRules, input: QuoteInputs): QuoteResu
     const blocks = Math.ceil(over / inc) * perfDays;
     const label = `Extra time (${blocks} × ${inc} min over ${rules.standardMinutes / 60} h)`;
     if (!known(rules.extraIncrementRate)) {
-      add({ key: "extraTime", label, amount: null, status: "needs_admin", note: "No extra-time rate set: enter one in Pricing Rules or an amount here" });
+      add({ key: "extraTime", label, amount: null, status: "needs_admin", note: "Longer than the standard time and no extra-time rate is set: price this by hand (override with a reason). No rate is assumed." });
     } else {
       add({ key: "extraTime", label, amount: blocks * rules.extraIncrementRate, status: input.extraTimeApproved ? "ok" : "needs_approval", note: input.extraTimeApproved ? undefined : "Approve the extra time" });
     }
@@ -179,10 +179,9 @@ export function computeQuote(rules: PricingRules, input: QuoteInputs): QuoteResu
   if (input.travelMode === "B") {
     if (input.travelCosts?.some((c) => c.label || known(c.amount))) issues.push("Itemised travel costs are ignored with the fixed travel + food option.");
     if (travellers > 0) {
-      const perDay = rules.modeBBasis === "day";
-      const units = perDay ? travellers * tripDays : travellers;
-      const label = perDay ? `Travel + food, fixed (${travellers} × ${plural(tripDays, "day")})` : `Travel + food, fixed (${plural(travellers, "person", "people")})`;
-      add(money("travelFixed", label, known(rules.modeBPerPerson) ? units * rules.modeBPerPerson : null, "Set the fixed travel + food amount in Pricing Rules"));
+      // Per person for the whole trip, however many days (owner 2026-12-19).
+      const label = `Travel + food, fixed for the trip (${plural(travellers, "person", "people")})`;
+      add(money("travelFixed", label, known(rules.modeBPerPerson) ? travellers * rules.modeBPerPerson : null, "Set the fixed travel + food amount in Pricing Rules"));
     }
   } else {
     (input.travelCosts ?? []).forEach((c, i) => {
@@ -290,7 +289,7 @@ export function rulesFrom(values: Partial<Record<string, unknown>>): PricingRule
   r.extraIncrementMinutes = mins(values.extraIncrementMinutes, EMPTY_RULES.extraIncrementMinutes);
   r.extraIncrementRate = paise(values.extraIncrementRate);
   r.modeBPerPerson = paise(values.modeBPerPerson);
-  r.modeBBasis = values.modeBBasis === "day" ? "day" : "trip";
+  r.modeBBasis = "trip";
   r.foodPerDay = paise(values.foodPerDay);
   const ir = values.instrumentReference as Record<string, unknown> | undefined;
   if (ir && typeof ir === "object") r.instrumentReference = { local: paise(ir.local), nearby: paise(ir.nearby), further: paise(ir.further) };

@@ -69,7 +69,7 @@ const ruleValue = z.object({
   extraIncrementMinutes: z.number().int().min(5).max(240).optional(),
   extraIncrementRate: money.nullable().optional(),
   modeBPerPerson: money.nullable().optional(),
-  modeBBasis: z.enum(["trip", "day"]).optional(),
+  modeBBasis: z.literal("trip").optional(),
   foodPerDay: money.nullable().optional(),
   instrumentReference: z.object({ local: money.nullable(), nearby: money.nullable(), further: money.nullable() }).optional(),
   taxPercent: z.number().min(0).max(50).nullable().optional(),
@@ -110,7 +110,7 @@ export const eventsAdminRouter = router({
     await setFollowUp(ctx.db, input.id, input.at);
     return { ok: true };
   }),
-  resendAlert: eventsStaff.input(z.object({ id: z.number().int(), channel: z.enum(["email", "telegram", "whatsapp"]) })).mutation(async ({ ctx, input }) => {
+  resendAlert: eventsStaff.input(z.object({ id: z.number().int(), channel: z.enum(["email"]).default("email") })).mutation(async ({ ctx, input }) => {
     await logAudit(ctx.db, ctx.user.id, "resend_alert", "event_enquiry", input.id, { channel: input.channel });
     return resendEnquiryAlert(ctx.db, input.id, input.channel);
   }),

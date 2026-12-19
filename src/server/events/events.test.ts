@@ -4,7 +4,7 @@ import { createHmac } from "node:crypto";
 import { describe, test } from "node:test";
 import { canMoveEnquiry, enquiryInput, enquiryNext } from "@/lib/events";
 import { DEFAULT_ORIGIN, driveHours, haversineKm } from "./distance";
-import { channelConfigured, verifyWhatsappSignature } from "./notify";
+import { ACTIVE_CHANNELS, channelConfigured, verifyWhatsappSignature } from "./notify";
 
 const future = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
 const ok = {
@@ -44,7 +44,7 @@ describe("enquiry form rules", () => {
     assert.equal(enquiryInput.safeParse({ ...ok, dateMode: "range", dateFrom: future, dateTo: "2020-01-01" }).success, false);
     assert.equal(enquiryInput.safeParse({ ...ok, dateMode: "undecided", eventDate: undefined, startTime: undefined }).success, true);
   });
-  test("consent and 18+ must be ticked; state must be from the list; pincode 6 digits", () => {
+  test("consent and 15+ must be ticked; state must be from the list; pincode 6 digits", () => {
     assert.equal(enquiryInput.safeParse({ ...ok, consent: false }).success, false);
     assert.equal(enquiryInput.safeParse({ ...ok, adult: false }).success, false);
     assert.equal(enquiryInput.safeParse({ ...ok, state: "Narnia" }).success, false);
@@ -85,15 +85,17 @@ describe("notifications", () => {
     assert.equal(channelConfigured.telegram(), false);
     assert.equal(channelConfigured.whatsapp(), false);
   });
-  test("WhatsApp webhook signature: valid passes, tampered or missing fails", () => {
-    process.env.WHATSAPP_APP_SECRET = "test-secret";
+  test("owner decision: email only; Telegram and WhatsApp stay off even with every secret set", () => {
+    Object.assign(process.env, {
+      TELEGRAM_BOT_TOKEN: "t", TELEGRAM_CHAT_ID: "1", WHATSAPP_TOKEN: "w", WHATSAPP_PHONE_NUMBER_ID: "2",
+      WHATSAPP_TEMPLATE: "x", ADMIN_EVENT_WHATSAPP_NUMBER: "919999999999", WHATSAPP_APP_SECRET: "test-secret", WHATSAPP_VERIFY_TOKEN: "v",
+    });
+    assert.deepEqual([...ACTIVE_CHANNELS], ["email"]);
+    assert.equal(channelConfigured.telegram(), false);
+    assert.equal(channelConfigured.whatsapp(), false);
     const body = JSON.stringify({ entry: [] });
     const sig = "sha256=" + createHmac("sha256", "test-secret").update(body).digest("hex");
-    assert.equal(verifyWhatsappSignature(body, sig), true);
-    assert.equal(verifyWhatsappSignature(body + " ", sig), false);
-    assert.equal(verifyWhatsappSignature(body, null), false);
-    assert.equal(verifyWhatsappSignature(body, "sha256=00"), false);
-    delete process.env.WHATSAPP_APP_SECRET;
-    assert.equal(verifyWhatsappSignature(body, sig), false, "no secret = always refused");
+    assert.equal(verifyWhatsappSignature(body, sig), false, "webhook refuses everything while WhatsApp is off");
+    for (const k of ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "WHATSAPP_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_TEMPLATE", "ADMIN_EVENT_WHATSAPP_NUMBER", "WHATSAPP_APP_SECRET", "WHATSAPP_VERIFY_TOKEN"]) delete process.env[k];
   });
 });

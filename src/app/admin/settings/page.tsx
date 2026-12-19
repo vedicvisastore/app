@@ -79,6 +79,9 @@ export default function SettingsPage() {
             <Field label="Event enquiry alerts go to" hint="One private email per new event enquiry, with every detail. Leave empty to use the ticket-copy address above.">
               <input type="email" value={s.eventAlertEmail ?? ""} onChange={(e) => setS({ ...s, eventAlertEmail: e.target.value.trim() })} className="field" placeholder={s.ticketCopyEmail || "support@vedicvisa.com"} />
             </Field>
+            <Field label="Privacy and complaints email" hint="Shown in privacy notices (for example under the event enquiry form) for questions, deletion requests and complaints about personal data. Leave empty to use the support email.">
+              <input type="email" value={s.privacyEmail ?? ""} onChange={(e) => setS({ ...s, privacyEmail: e.target.value.trim() })} className="field" placeholder="privacy@vedicvisa.com" />
+            </Field>
           </Card>
           <Card className="space-y-4 p-5">
             <div>

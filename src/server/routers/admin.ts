@@ -1027,6 +1027,7 @@ export const adminRouter = router({
         businessPhone: z.string().trim().max(20).optional(),
         ticketCopyEmail: z.union([z.literal(""), z.email("Enter a valid email for ticket copies")]).optional(),
         eventAlertEmail: z.union([z.literal(""), z.email("Enter a valid email for event enquiry alerts")]).optional(),
+        privacyEmail: z.union([z.literal(""), z.email("Enter a valid email for privacy and complaints")]).optional(),
         assistant: z.boolean().optional(),
         gstin: z
           .string()

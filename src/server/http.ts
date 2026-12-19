@@ -5,7 +5,7 @@
  *   /api/webhooks/shipping/:provider  Generic shipping webhooks (Shiprocket etc., future)
  *   /api/upload                       Admin media upload (streams into the bound R2 bucket on Workers; public/uploads in dev)
  *   /api/review-photo?product=<id>    Shopper review photo, both sizes in one multipart request (logged-in buyers of that product; WebP/JPEG only)
- *   /api/cron/alerts                  Hourly Worker cron (keyed with AUTH_SECRET): back-in-stock mails, support-ticket copy, closing unpaid orders
+ *   /api/cron/alerts                  Hourly Worker cron (keyed with AUTH_SECRET): back-in-stock mails, support-ticket copy, closing unpaid orders, event alert retries, deleting unbooked enquiries after 12 months
  *   /api/webhooks/whatsapp           WhatsApp Cloud status webhook for owner alerts (GET verify token, POST X-Hub-Signature-256); off unless configured
  *   /api/alerts/unsubscribe?t=        One-click unsubscribe from back-in-stock mails (List-Unsubscribe-Post)
  *   /api/health
@@ -29,6 +29,7 @@ import { createContext } from "./trpc";
 import { hit, LIMITS } from "./rate-limit";
 import { processStockAlerts, unsubscribeAlert } from "./stock-alerts";
 import { sendTicketCopies } from "./support";
+import { deleteExpiredEnquiries } from "./events/retention";
 import { applyWhatsappStatuses, runDueNotifications, verifyWhatsappSignature, whatsappWebhookConfig } from "./events/notify";
 
 /** Key the Worker cron sends to /api/cron/alerts: derived from AUTH_SECRET, so no extra secret to manage. */
@@ -82,13 +83,14 @@ export async function handleApi(req: Request, db: DB): Promise<Response> {
   if (path === "/api/health") return json({ ok: true });
   if (path === "/api/cron/alerts" && req.method === "POST") {
     if (req.headers.get("x-cron-key") !== (await cronKey())) return json({ error: "Forbidden" }, 403);
-    const [alerts, tickets, unpaid, notifications] = await Promise.all([
+    const [alerts, tickets, unpaid, notifications, enquiryRetention] = await Promise.all([
       processStockAlerts(db),
       sendTicketCopies(db).catch((e) => (console.warn("ticket copies", e), { copied: 0 })),
       expireStaleOrders(db).catch((e) => (console.warn("unpaid expiry", e), null)),
       runDueNotifications(db).catch((e) => (console.warn("notification retries", e instanceof Error ? e.message : e), null)),
+      deleteExpiredEnquiries(db).catch((e) => (console.warn("enquiry retention", e instanceof Error ? e.message : e), null)),
     ]);
-    return json({ ...alerts, ticketCopies: tickets.copied, unpaid, notifications });
+    return json({ ...alerts, ticketCopies: tickets.copied, unpaid, notifications, enquiryRetention });
   }
   if (path === "/api/alerts/unsubscribe" && req.method === "POST") {
     const r = await unsubscribeAlert(db, url.searchParams.get("t") ?? "");

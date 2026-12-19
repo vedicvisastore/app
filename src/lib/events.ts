@@ -47,7 +47,7 @@ export const ENQUIRY_MESSAGES = {
   pincode: "Enter a 6-digit pincode, or leave it empty",
   days: "Enter the number of days (1 to 30)",
   consent: "Please tick the box so we can contact you about this enquiry",
-  adult: "Please confirm you are 18 or older",
+  adult: "Please confirm you are 15 or older",
 } as const;
 
 const trimmed = (max: number) => z.string().trim().max(max);

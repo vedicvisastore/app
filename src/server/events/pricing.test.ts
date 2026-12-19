@@ -147,6 +147,14 @@ describe("performance time", () => {
     const q = computeQuote({ ...R, extraIncrementRate: null }, base({ performanceMinutes: 240, extraTimeApproved: true }));
     assert.equal(line(q, "extraTime")?.amount, null);
     assert.equal(line(q, "extraTime")?.status, "needs_admin");
+    assert.equal(q.complete, false, "a quote over 3 h without a rate can't be finished automatically");
+  });
+
+  test("owner 2026-12-19: the extra-time rate ships unset", () => {
+    assert.equal(EMPTY_RULES.extraIncrementRate, null);
+    const q = computeQuote(EMPTY_RULES, base({ performanceMinutes: 181, extraTimeApproved: true }));
+    assert.equal(line(q, "extraTime")?.status, "needs_admin");
+    assert.equal(q.complete, false);
   });
 
   test("Jagran (night-long) is extended time, priced only by the extra-time rule", () => {
@@ -191,9 +199,11 @@ describe("travel modes", () => {
     assert.equal(q.internalTotal, 27_000 + 2 * 2_500 * 3 + 12_000);
   });
 
-  test("mode B per day when the owner chooses that basis", () => {
-    const q = computeQuote({ ...R, modeBBasis: "day" }, base({ ...days(3), teamSize: 2, travelMode: "B" }));
-    assert.equal(line(q, "travelFixed")?.amount, 2 * 3 * 4_000);
+  test("mode B is per person for the whole trip, not per day (owner 2026-12-19)", () => {
+    const one = computeQuote(R, base({ ...days(1), teamSize: 2, travelMode: "B" }));
+    const three = computeQuote(R, base({ ...days(3), teamSize: 2, travelMode: "B" }));
+    assert.equal(line(one, "travelFixed")?.amount, 2 * 4_000);
+    assert.equal(line(three, "travelFixed")?.amount, 2 * 4_000);
   });
 
   test("mode B unset: needs admin", () => {
@@ -295,7 +305,7 @@ describe("rules storage and snapshots", () => {
     const r = rulesFrom({ baseFee: { d1: 100, d2: "x", d3: -5, d4: 1.5 }, foodPerDay: 50, modeBBasis: "day", taxPercent: 900, standardMinutes: 0 });
     assert.deepEqual(r.baseFee, { d1: 100, d2: null, d3: null, d4: null });
     assert.equal(r.foodPerDay, 50);
-    assert.equal(r.modeBBasis, "day");
+    assert.equal(r.modeBBasis, "trip", "a stored per-day basis is ignored: mode B is per trip");
     assert.equal(r.taxPercent, null);
     assert.equal(r.standardMinutes, 180);
     assert.deepEqual(rulesFrom({}), EMPTY_RULES);

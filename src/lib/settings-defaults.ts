@@ -42,6 +42,8 @@ export type StoreSettings = {
   ticketCopyEmail: string;
   /** Inbox that gets an alert for every new event enquiry. Empty = the ticket-copy inbox, else the support email. */
   eventAlertEmail: string;
+  /** Privacy and complaints contact (DPDP grievance contact), shown in privacy notices such as the event enquiry form. */
+  privacyEmail: string;
   /** The store helper chat (gift finder + order help) in the bottom corner. Off = hidden everywhere. */
   assistant: boolean;
   /** Main menu order, hidden built-ins and extra links (Admin → Shop menu). Empty = the default menu. See nav-items.ts. */
@@ -71,6 +73,7 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   businessPhone: "+91 9468911388",
   ticketCopyEmail: "support@vedicvisa.com",
   eventAlertEmail: "",
+  privacyEmail: "privacy@vedicvisa.com",
   assistant: true,
   menuItems: [],
   reviewsAutoPublish: false,

@@ -41,15 +41,24 @@ const secret = {
   }),
 };
 
+/**
+ * Owner decision 2026-12-19: owner alerts are EMAIL ONLY for now. Telegram and WhatsApp code stays
+ * (tested, behind the same interface) but is switched off here: add a channel to this list to turn
+ * it on later; its secrets must also be set. No admin UI exists for them on purpose.
+ */
+export const ACTIVE_CHANNELS: readonly NotificationChannel[] = ["email"];
+const active = (c: NotificationChannel) => ACTIVE_CHANNELS.includes(c);
+
 export const channelConfigured: Record<NotificationChannel, () => boolean> = {
-  email: () => !!env.resendKey(),
-  telegram: () => !!(secret.telegram().token && secret.telegram().chatId),
+  email: () => active("email") && !!env.resendKey(),
+  telegram: () => active("telegram") && !!(secret.telegram().token && secret.telegram().chatId),
   whatsapp: () => {
+    if (!active("whatsapp")) return false;
     const w = secret.whatsapp();
     return !!(w.token && w.phoneNumberId && w.template && /^\d{10,15}$/.test(w.to));
   },
 };
-export const CHANNELS: NotificationChannel[] = ["email", "telegram", "whatsapp"];
+export const CHANNELS: NotificationChannel[] = [...ACTIVE_CHANNELS];
 
 /* ───────────── Message content ───────────── */
 
@@ -263,6 +272,7 @@ export async function resendEnquiryAlert(db: DB, enquiryId: number, channel: Not
 /* ───────────── WhatsApp status webhook ───────────── */
 
 export function whatsappWebhookConfig() {
+  if (!active("whatsapp")) return { appSecret: "", verifyToken: "" };
   return { appSecret: process.env.WHATSAPP_APP_SECRET ?? "", verifyToken: process.env.WHATSAPP_VERIFY_TOKEN ?? "" };
 }
 
