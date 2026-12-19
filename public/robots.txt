@@ -3,3 +3,4 @@ Disallow: /admin
 Disallow: /api/
 Disallow: /account
 Disallow: /checkout
+Sitemap: https://vedicvisa.com/sitemap.xml

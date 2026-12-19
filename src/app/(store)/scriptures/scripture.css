@@ -1,0 +1,112 @@
+/* Scripture reader (Bhagavad Gita). Theme tokens only, so every admin theme reaches it.
+   :where() keeps everything overridable from the visual editor's Style mode ([data-s] rules win). */
+
+:where(.vv-scripture) .vv-sa {
+  font-family: var(--font-deva-text), "Noto Serif Devanagari", serif;
+  font-feature-settings: "kern";
+}
+
+/* Palm-leaf manuscript card: long, warm, two binding holes, a thin border inside. */
+:where(.vv-leaf) {
+  position: relative;
+  display: block;
+  border-radius: var(--radius-card, 14px);
+  background:
+    linear-gradient(90deg, color-mix(in oklab, var(--color-gold) 10%, transparent) 0 1px, transparent 1px) 0 0 / 22px 100%,
+    linear-gradient(180deg, color-mix(in oklab, var(--color-gold) 16%, var(--color-paper)), color-mix(in oklab, var(--color-gold) 8%, var(--color-paper)));
+  border: 1px solid color-mix(in oklab, var(--color-gold) 40%, var(--color-line));
+  padding: 1.25rem 1.25rem 1.25rem 2.75rem;
+  transition: transform var(--dur-short, 180ms) var(--ease-out, ease), box-shadow var(--dur-short, 180ms) var(--ease-out, ease), border-color var(--dur-short, 180ms);
+}
+:where(.vv-leaf)::before,
+:where(.vv-leaf)::after {
+  content: "";
+  position: absolute;
+  left: 1.05rem;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--color-paper);
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--color-gold) 70%, var(--color-ink));
+}
+:where(.vv-leaf)::before { top: 28%; }
+:where(.vv-leaf)::after { bottom: 28%; }
+:where(a.vv-leaf):hover {
+  transform: translateY(-2px);
+  border-color: var(--color-gold);
+  box-shadow: 0 10px 24px -14px color-mix(in oklab, var(--color-shyam) 45%, transparent);
+}
+:where(a.vv-leaf):focus-visible { outline: 2px solid var(--color-royal); outline-offset: 3px; }
+
+/* Verse buttons: a small lotus/chakra ring, 48px (≥44px tap target). */
+:where(.vv-verse-btn) {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-shyam);
+  background:
+    radial-gradient(circle at 50% 50%, var(--color-paper) 0 52%, transparent 53%),
+    repeating-conic-gradient(from 0deg, color-mix(in oklab, var(--color-gold) 55%, var(--color-paper)) 0 15deg, color-mix(in oklab, var(--color-gold) 22%, var(--color-paper)) 15deg 30deg);
+  transition: transform var(--dur-short, 180ms) var(--ease-out, ease), background var(--dur-short, 180ms);
+}
+:where(.vv-verse-btn):hover { transform: rotate(8deg) scale(1.06); }
+:where(.vv-verse-btn):hover > span { display: inline-block; transform: rotate(-8deg); }
+:where(.vv-verse-btn):focus-visible { outline: 2px solid var(--color-royal); outline-offset: 2px; }
+:where(.vv-verse-btn[data-done]) {
+  background:
+    radial-gradient(circle at 50% 50%, var(--color-paper) 0 52%, transparent 53%),
+    repeating-conic-gradient(from 0deg, var(--color-gulal) 0 15deg, color-mix(in oklab, var(--color-gulal) 45%, var(--color-paper)) 15deg 30deg);
+}
+:where(.vv-verse-btn[data-pending]) { color: color-mix(in oklab, var(--color-ink) 55%, var(--color-paper)); }
+
+/* Verse text block. */
+:where(.vv-verse-sa) {
+  font-size: clamp(1.3rem, 1.2rem + 0.9vw, 1.85rem);
+  line-height: 1.85;
+  color: var(--color-shyam);
+  text-align: center;
+  text-wrap: balance;
+}
+:where(.vv-verse-iast) {
+  font-size: clamp(1rem, 0.95rem + 0.3vw, 1.15rem);
+  line-height: 1.75;
+  font-style: italic;
+  color: var(--color-ink-soft);
+  text-align: center;
+}
+:where(.vv-verse-panel) {
+  border-radius: var(--radius-card, 14px);
+  border: 1px solid color-mix(in oklab, var(--color-gold) 40%, var(--color-line));
+  background: color-mix(in oklab, var(--color-gold) 8%, var(--color-paper));
+}
+
+/* Reading progress line (position in the chapter). */
+:where(.vv-progress) { height: 4px; border-radius: 99px; background: color-mix(in oklab, var(--color-ink) 10%, transparent); overflow: hidden; }
+:where(.vv-progress) > span { display: block; height: 100%; background: linear-gradient(90deg, var(--color-gold), var(--color-gulal)); border-radius: inherit; }
+
+/* Light motion: leaves and the verse rise in. */
+@media (prefers-reduced-motion: no-preference) {
+  .vv-leaf-in { animation: vv-leaf-in 520ms var(--ease-out, ease) both; animation-delay: calc(var(--i, 0) * 35ms); }
+  @keyframes vv-leaf-in {
+    from { opacity: 0; transform: translateY(10px); }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(a.vv-leaf):hover, :where(.vv-verse-btn):hover { transform: none; }
+  :where(.vv-verse-btn):hover > span { transform: none; }
+}
+
+/* Print: just the verse and its texts. */
+@media print {
+  header, footer, nav, [data-s="tabbar"], [data-s="menu.phone"], .vv-no-print, button { display: none !important; }
+  body { padding: 0 !important; background: #fff !important; }
+  .vv-scripture { color: #000; }
+  .vv-verse-panel { border: 1px solid #999; background: none; break-inside: avoid; }
+  .vv-verse-sa { color: #000; }
+  a { color: inherit; text-decoration: none; }
+}

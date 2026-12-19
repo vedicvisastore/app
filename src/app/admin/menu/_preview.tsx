@@ -33,6 +33,7 @@ export function previewMenu(rows: MenuItemSetting[], d: PreviewData): Entry[] {
     { id: "deals", label: L("deals"), href: "/deals", dot: true, chip: true },
     ...d.menuPages.map((p) => ({ id: `page:${p.slug}`, label: p.name, href: `/c/${p.slug}`, dot: true, chip: true })),
     { id: "events", label: L("events"), href: "/events", chip: true },
+    { id: "scriptures", label: L("scriptures"), href: "/scriptures", chip: true },
     { id: "about", label: L("about"), href: "/about", chip: true },
     {
       id: "help",
