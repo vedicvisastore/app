@@ -1,5 +1,5 @@
 "use client";
-import { LifeBuoy, Star, PackagePlus, GalleryHorizontal, PanelTop, Users, CalendarHeart, Map as MapIcon, Megaphone, Music, Palette, Type, BadgePercent, Boxes, FileSpreadsheet, FolderTree, LayoutDashboard, Menu, Package, Settings, ShoppingCart, Store, X } from "lucide-react";
+import { LifeBuoy, Star, PackagePlus, GalleryHorizontal, PanelTop, Users, CalendarHeart, Map as MapIcon, Megaphone, Music, Palette, ScrollText, Type, BadgePercent, Boxes, FileSpreadsheet, FolderTree, LayoutDashboard, Menu, Package, Settings, ShoppingCart, Store, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -48,6 +48,7 @@ const NAV: { title?: string; items: NavItem[] }[] = [
       { href: "/admin/hero", label: "Home banner", icon: GalleryHorizontal },
       { href: "/admin/menu", label: "Shop menu", icon: PanelTop },
       { href: "/admin/themes", label: "Themes", icon: Palette },
+      { href: "/admin/scriptures", label: "Scriptures", icon: ScrollText },
     ],
   },
   {
