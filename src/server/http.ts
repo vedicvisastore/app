@@ -6,6 +6,7 @@
  *   /api/upload                       Admin media upload (streams into the bound R2 bucket on Workers; public/uploads in dev)
  *   /api/review-photo?product=<id>    Shopper review photo, both sizes in one multipart request (logged-in buyers of that product; WebP/JPEG only)
  *   /api/cron/alerts                  Hourly Worker cron (keyed with AUTH_SECRET): back-in-stock mails, support-ticket copy, closing unpaid orders
+ *   /api/webhooks/whatsapp           WhatsApp Cloud status webhook for owner alerts (GET verify token, POST X-Hub-Signature-256); off unless configured
  *   /api/alerts/unsubscribe?t=        One-click unsubscribe from back-in-stock mails (List-Unsubscribe-Post)
  *   /api/health
  * Mounted by Next.js (src/app/api/[...path]/route.ts), Cloudflare Workers, or the standalone Node server.
@@ -28,6 +29,7 @@ import { createContext } from "./trpc";
 import { hit, LIMITS } from "./rate-limit";
 import { processStockAlerts, unsubscribeAlert } from "./stock-alerts";
 import { sendTicketCopies } from "./support";
+import { applyWhatsappStatuses, runDueNotifications, verifyWhatsappSignature, whatsappWebhookConfig } from "./events/notify";
 
 /** Key the Worker cron sends to /api/cron/alerts: derived from AUTH_SECRET, so no extra secret to manage. */
 export async function cronKey() {
@@ -80,12 +82,13 @@ export async function handleApi(req: Request, db: DB): Promise<Response> {
   if (path === "/api/health") return json({ ok: true });
   if (path === "/api/cron/alerts" && req.method === "POST") {
     if (req.headers.get("x-cron-key") !== (await cronKey())) return json({ error: "Forbidden" }, 403);
-    const [alerts, tickets, unpaid] = await Promise.all([
+    const [alerts, tickets, unpaid, notifications] = await Promise.all([
       processStockAlerts(db),
       sendTicketCopies(db).catch((e) => (console.warn("ticket copies", e), { copied: 0 })),
       expireStaleOrders(db).catch((e) => (console.warn("unpaid expiry", e), null)),
+      runDueNotifications(db).catch((e) => (console.warn("notification retries", e instanceof Error ? e.message : e), null)),
     ]);
-    return json({ ...alerts, ticketCopies: tickets.copied, unpaid });
+    return json({ ...alerts, ticketCopies: tickets.copied, unpaid, notifications });
   }
   if (path === "/api/alerts/unsubscribe" && req.method === "POST") {
     const r = await unsubscribeAlert(db, url.searchParams.get("t") ?? "");
@@ -94,6 +97,7 @@ export async function handleApi(req: Request, db: DB): Promise<Response> {
   if (path === "/api/auth/google") return googleStart(req);
   if (path === "/api/auth/google/callback") return googleCallback(req, db);
   if (path === "/api/webhooks/razorpay" && req.method === "POST") return razorpayWebhook(req, db);
+  if (path === "/api/webhooks/whatsapp") return whatsappWebhook(req, db);
   const ship = path.match(/^\/api\/webhooks\/shipping\/([a-z0-9_-]{2,30})$/);
   if (ship && req.method === "POST") return shippingWebhook(req, db, ship[1]);
   if (path === "/api/upload" && req.method === "POST") return localUpload(req, db);
@@ -127,6 +131,30 @@ async function razorpayWebhook(req: Request, db: DB) {
   } catch (e) {
     await db.update(webhookEvents).set({ error: String(e) }).where(eq(webhookEvents.id, log.id));
     return json({ error: "Processing failed" }, 500);
+  }
+  return json({ ok: true });
+}
+
+/**
+ * WhatsApp Cloud API status webhook (owner alerts only). Off (404) unless WHATSAPP_APP_SECRET and
+ * WHATSAPP_VERIFY_TOKEN are set. GET = Meta's subscribe check; POST must carry a valid X-Hub-Signature-256 over the
+ * raw body. Statuses are applied by wamid (repeats are harmless); always 200 quickly so Meta doesn't retry.
+ */
+async function whatsappWebhook(req: Request, db: DB) {
+  const cfg = whatsappWebhookConfig();
+  if (!cfg.appSecret || !cfg.verifyToken) return json({ error: "Not found" }, 404);
+  const q = new URL(req.url).searchParams;
+  if (req.method === "GET") {
+    const ok = q.get("hub.mode") === "subscribe" && q.get("hub.verify_token") === cfg.verifyToken;
+    return ok ? new Response(q.get("hub.challenge") ?? "", { status: 200, headers: { "Content-Type": "text/plain" } }) : json({ error: "Forbidden" }, 403);
+  }
+  if (req.method !== "POST") return json({ error: "Not found" }, 404);
+  const raw = await req.text();
+  if (!verifyWhatsappSignature(raw, req.headers.get("x-hub-signature-256"))) return json({ error: "Bad signature" }, 401);
+  try {
+    await applyWhatsappStatuses(db, JSON.parse(raw));
+  } catch (e) {
+    console.warn("whatsapp webhook", e instanceof Error ? e.message : e);
   }
   return json({ ok: true });
 }

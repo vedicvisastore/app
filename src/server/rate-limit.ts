@@ -62,5 +62,8 @@ export const LIMITS = {
   reviewUser: { name: "review-user", limit: 10, windowSec: 3600, shared: true },
   /** Review photo files uploaded per account (each photo is 2 files: big + small). */
   reviewPhotoUser: { name: "review-photo-user", limit: 40, windowSec: 3600, shared: true },
+  /** Event enquiries: per network and per mobile number (hashed). */
+  enquiryIp: { name: "enquiry-ip", limit: 5, windowSec: 3600, shared: true },
+  enquiryPhone: { name: "enquiry-phone", limit: 3, windowSec: 86400, shared: true },
   apiIp: { name: "api-ip", limit: 600, windowSec: 60 },
 } satisfies Record<string, Limit>;

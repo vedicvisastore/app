@@ -19,7 +19,8 @@
     "db:pincodes": "tsx scripts/load-pincodes.ts",
     "demo:orders": "tsx scripts/demo-orders.ts",
     "build:check": "NEXT_DIST_DIR=.next-check next build",
-    "env:edit": "node scripts/env-editor.mjs"
+    "env:edit": "node scripts/env-editor.mjs",
+    "test:events": "tsx --conditions=react-server --test src/server/events/*.test.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.5.13",

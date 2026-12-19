@@ -76,6 +76,9 @@ export default function SettingsPage() {
             <Field label="Ticket copies go to" hint="One email an hour at most, only when there are new support messages. Leave empty to send no copies.">
               <input type="email" value={s.ticketCopyEmail ?? ""} onChange={(e) => setS({ ...s, ticketCopyEmail: e.target.value.trim() })} className="field" placeholder="support@vedicvisa.com" />
             </Field>
+            <Field label="Event enquiry alerts go to" hint="One private email per new event enquiry, with every detail. Leave empty to use the ticket-copy address above.">
+              <input type="email" value={s.eventAlertEmail ?? ""} onChange={(e) => setS({ ...s, eventAlertEmail: e.target.value.trim() })} className="field" placeholder={s.ticketCopyEmail || "support@vedicvisa.com"} />
+            </Field>
           </Card>
           <Card className="space-y-4 p-5">
             <div>

@@ -40,6 +40,8 @@ export type StoreSettings = {
   businessPhone: string;
   /** Inbox that gets an hourly copy of new support-ticket messages. Empty = no copies. */
   ticketCopyEmail: string;
+  /** Inbox that gets an alert for every new event enquiry. Empty = the ticket-copy inbox, else the support email. */
+  eventAlertEmail: string;
   /** The store helper chat (gift finder + order help) in the bottom corner. Off = hidden everywhere. */
   assistant: boolean;
   /** Main menu order, hidden built-ins and extra links (Admin → Shop menu). Empty = the default menu. See nav-items.ts. */
@@ -68,6 +70,7 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   gstin: "",
   businessPhone: "+91 9468911388",
   ticketCopyEmail: "support@vedicvisa.com",
+  eventAlertEmail: "",
   assistant: true,
   menuItems: [],
   reviewsAutoPublish: false,

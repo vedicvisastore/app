@@ -6,7 +6,7 @@ import { INDIA_POST_TRACK_URL, inr } from "@/lib/utils";
 import { env } from "./env";
 
 /** Escape customer-supplied text before it goes into email HTML. */
-const esc = (v: string | null | undefined) =>
+export const esc = (v: string | null | undefined) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** Sends through Resend (free tier: 3,000 emails/month). Returns false instead of throwing. */
@@ -147,5 +147,51 @@ export function ticketCopyEmail(
     to,
     `Support tickets: ${n} new message${n === 1 ? "" : "s"} in ${groups.length} ticket${groups.length === 1 ? "" : "s"}`,
     shell(`<p style="font-size:16px">Copy of new support messages since the last email.</p>${body}`, "Hourly copy of VedicVisa support tickets. Change the address in Admin → Settings."),
+  );
+}
+
+/**
+ * Like sendEmail, but with a time limit and the result spelled out (for the notification jobs in
+ * src/server/events/notify.ts). `configured: false` = no RESEND_API_KEY, nothing was sent.
+ */
+export async function sendEmailResult(to: string, subject: string, html: string, timeoutMs = 6000): Promise<{ ok: boolean; configured: boolean; id?: string; error?: string; retry: boolean }> {
+  const key = env.resendKey();
+  if (!key) return { ok: false, configured: false, error: "not_configured", retry: false };
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: env.emailFrom(), to: [to], subject, html }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (res.ok) {
+      const j = (await res.json().catch(() => ({}))) as { id?: string };
+      return { ok: true, configured: true, id: j.id, retry: false };
+    }
+    return { ok: false, configured: true, error: `resend_${res.status}`, retry: res.status === 429 || res.status >= 500 };
+  } catch (e) {
+    return { ok: false, configured: true, error: e instanceof Error && e.name === "TimeoutError" ? "timeout" : "network", retry: true };
+  }
+}
+
+/** Private alert to the owner about a new event enquiry: every detail + a link to the admin page. */
+export function eventEnquiryEmailHtml(e: {
+  id: number;
+  ref: string;
+  rows: [string, string | null | undefined][];
+  message?: string | null;
+}) {
+  const admin = process.env.ADMIN_HOST ? `https://${process.env.ADMIN_HOST}` : `${env.siteUrl()}/admin`;
+  const rows = e.rows
+    .filter(([, v]) => v)
+    .map(([k, v]) => `<tr><td style="padding:4px 12px 4px 0;color:#7c86ad;vertical-align:top;white-space:nowrap">${esc(k)}</td><td style="padding:4px 0">${esc(v)}</td></tr>`)
+    .join("");
+  return shell(
+    `<p style="font-size:17px;margin:0 0 4px">New event enquiry <b>${esc(e.ref)}</b></p>
+    <p style="font-size:13px;color:#4a5687;margin:0 0 16px">Received on the website. Nothing has been sent to the customer.</p>
+    <table style="width:100%;border-collapse:collapse;font-size:14px">${rows}</table>
+    ${e.message ? `<p style="margin:16px 0 4px;font-size:12px;color:#7c86ad">About the event</p><div style="background:#f1f5fb;border-radius:12px;padding:10px 14px;font-size:14px">${paragraphs(e.message)}</div>` : ""}
+    <p style="margin-top:20px"><a href="${admin}/events/${e.id}" style="display:inline-block;background:#1f3fbf;color:#fff;padding:10px 20px;border-radius:999px;text-decoration:none;font-weight:600">Open in Admin</a></p>`,
+    "Private alert for the VedicVisa owner. Change the address in Admin → Settings.",
   );
 }
