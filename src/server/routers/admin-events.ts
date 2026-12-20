@@ -15,7 +15,7 @@ import { logAudit } from "../events/audit";
 import { addEnquiryNote, enquiriesCsv, enquiryCounts, enquiryDetail, listEnquiries, refreshDistance, setEnquiryStatus, setFollowUp } from "../events/enquiries";
 import { channelStatus, resendEnquiryAlert } from "../events/notify";
 import { MAX_INSTRUMENTS } from "../events/pricing";
-import { approveQuote, deleteQuoteDraft, listQuotes, markQuoteShared, previewQuote, saveQuoteDraft } from "../events/quotes";
+import { approveQuote, deleteQuoteDraft, hasApprovedQuote, listQuotes, markQuoteShared, previewQuote, saveQuoteDraft } from "../events/quotes";
 import { ALL_RULE_KEYS, currentRules, ruleAudit, saveRules, upcomingRules } from "../events/rules";
 import { protectedProcedure, router } from "../trpc";
 
@@ -99,15 +99,22 @@ export const eventsAdminRouter = router({
   }),
   setStatus: eventsStaff
     .input(z.object({ id: z.number().int(), from: status, to: status, note: z.string().trim().max(500).optional() }))
-    .mutation(async ({ ctx, input }) => asBad(await setEnquiryStatus(ctx.db, { ...input, byUserId: ctx.user.id }))),
+    .mutation(async ({ ctx, input }) => {
+      // Confirming without an approved quote is allowed (a price agreed on the phone is real), but say what was agreed.
+      if (input.to === "confirmed" && !input.note && !(await hasApprovedQuote(ctx.db, input.id))) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "There's no approved quote yet: add a note with what was agreed (amount, date) to confirm." });
+      }
+      return asBad(await setEnquiryStatus(ctx.db, { ...input, byUserId: ctx.user.id }));
+    }),
   addNote: eventsStaff
     .input(z.object({ id: z.number().int(), kind: z.enum(["note", "call"]), body: z.string().trim().min(1, "Write the note").max(2000), followUpAt: z.date().nullable().optional() }))
     .mutation(async ({ ctx, input }) => {
-      await addEnquiryNote(ctx.db, { id: input.id, kind: input.kind, body: input.body, followUpAt: input.followUpAt ?? null, byUserId: ctx.user.id });
+      const found = await addEnquiryNote(ctx.db, { id: input.id, kind: input.kind, body: input.body, followUpAt: input.followUpAt ?? null, byUserId: ctx.user.id });
+      if (!found) throw new TRPCError({ code: "NOT_FOUND", message: "Enquiry not found." });
       return { ok: true };
     }),
   setFollowUp: eventsStaff.input(z.object({ id: z.number().int(), at: z.date().nullable() })).mutation(async ({ ctx, input }) => {
-    await setFollowUp(ctx.db, input.id, input.at);
+    if (!(await setFollowUp(ctx.db, input.id, input.at))) throw new TRPCError({ code: "NOT_FOUND", message: "Enquiry not found." });
     return { ok: true };
   }),
   resendAlert: eventsStaff.input(z.object({ id: z.number().int(), channel: z.enum(["email"]).default("email") })).mutation(async ({ ctx, input }) => {
@@ -137,6 +144,10 @@ export const eventsAdminRouter = router({
   saveRules: eventsStaff
     .input(z.object({ changes: ruleValue, reason: z.string().trim().min(3, "Say why the rules are changing").max(300), effectiveFrom: z.date().optional() }))
     .mutation(async ({ ctx, input }) => {
+      // Rules start now or later; a past date would rewrite what old quotes were worked out with.
+      if (input.effectiveFrom && input.effectiveFrom.getTime() < Date.now() - 60_000) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Pick now or a later date: rules can't start in the past." });
+      }
       const changes = Object.fromEntries(Object.entries(input.changes).filter(([k, v]) => (ALL_RULE_KEYS as readonly string[]).includes(k) && v !== undefined));
       const r = await saveRules(ctx.db, changes, input.reason, ctx.user.id, input.effectiveFrom);
       await logAudit(ctx.db, ctx.user.id, "change", "event_pricing_rules", null, { keys: r.changed });

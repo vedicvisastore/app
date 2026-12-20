@@ -223,14 +223,20 @@ export async function setEnquiryStatus(db: DB, args: { id: number; from: Enquiry
   return { ok: true };
 }
 
+/** Adds a note or call log. False when the enquiry doesn't exist. */
 export async function addEnquiryNote(db: DB, args: { id: number; kind: "note" | "call"; body: string; followUpAt: Date | null; byUserId: number }) {
+  const [e] = await db.select({ id: eventEnquiries.id }).from(eventEnquiries).where(eq(eventEnquiries.id, args.id)).limit(1);
+  if (!e) return false;
   await db.insert(enquiryNotes).values({ enquiryId: args.id, kind: args.kind, body: args.body, followUpAt: args.followUpAt, byUserId: args.byUserId });
   // The latest note decides the follow-up date (a note without one clears it only when asked: see setFollowUp).
   if (args.followUpAt) await db.update(eventEnquiries).set({ followUpAt: args.followUpAt, updatedAt: new Date() }).where(eq(eventEnquiries.id, args.id));
+  return true;
 }
 
+/** Sets or clears the follow-up date. False when the enquiry doesn't exist. */
 export async function setFollowUp(db: DB, id: number, at: Date | null) {
-  await db.update(eventEnquiries).set({ followUpAt: at, updatedAt: new Date() }).where(eq(eventEnquiries.id, id));
+  const r = await db.update(eventEnquiries).set({ followUpAt: at, updatedAt: new Date() }).where(eq(eventEnquiries.id, id)).returning({ id: eventEnquiries.id });
+  return r.length > 0;
 }
 
 /** CSV of the filtered list (admin export). Logged. Cells are quoted; formulas are neutralised for spreadsheets. */

@@ -121,6 +121,9 @@ function StatusCard({ id, status, history }: { id: number; status: EnquiryStatus
   const options = enquiryNext(status).filter((s) => s !== "quote_approved" && s !== "quote_shared");
   const [to, setTo] = useState<EnquiryStatus | "">("");
   const [note, setNote] = useState("");
+  const quotes = useQuery(trpc.eventsAdmin.quotes.queryOptions({ enquiryId: id })).data ?? [];
+  // Confirming without an approved quote is fine (price agreed on the phone), but then a note is required.
+  const needsNote = to === "confirmed" && !quotes.some((q) => q.status === "approved" || q.status === "shared");
   const move = useMutation(
     trpc.eventsAdmin.setStatus.mutationOptions({
       onSuccess: () => {
@@ -142,10 +145,18 @@ function StatusCard({ id, status, history }: { id: number; status: EnquiryStatus
           </Field>
           {to && (
             <>
-              <Field label="Note (optional)">
-                <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} className="field" placeholder="e.g. Called, they will confirm the date" />
+              <Field label={needsNote ? "What was agreed (needed)" : "Note (optional)"}>
+                <input
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  maxLength={500}
+                  required={needsNote}
+                  className="field"
+                  placeholder={needsNote ? "e.g. Agreed ₹ amount on the phone, date 12 March" : "e.g. Called, they will confirm the date"}
+                />
               </Field>
-              <button type="button" disabled={move.isPending} onClick={() => to && move.mutate({ id, from: status, to, note: note.trim() || undefined })} className="vv-btn vv-btn-primary h-10 w-full rounded-[var(--radius-button)] text-sm font-semibold">
+              {needsNote && <p className="text-xs text-ink-soft">There&rsquo;s no approved quote yet. Write down the price and date you agreed so the booking has a record.</p>}
+              <button type="button" disabled={move.isPending || (needsNote && !note.trim())} onClick={() => to && move.mutate({ id, from: status, to, note: note.trim() || undefined })} className="vv-btn vv-btn-primary h-10 w-full rounded-[var(--radius-button)] text-sm font-semibold">
                 {move.isPending ? "Saving…" : `Move to ${ENQUIRY_STATUS_LABEL[to]}`}
               </button>
             </>
