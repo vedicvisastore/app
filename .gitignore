@@ -27,3 +27,6 @@ data/VedicvisaStore.xlsx
 
 # Razorpay key download (secret)
 rzp-key.csv
+
+# Project plans/research (private: pricing rules, admin contact, sources). Repo is public.
+project-docs/
