@@ -19,8 +19,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     gitaChapters(db).catch(() => []),
     gitaSitemapRefs(db).catch(() => []),
   ]);
-  // /deals is a 404 while Admin → Settings "Show Offers and Discounts" is off.
-  const deals = settings?.promotions !== false ? ["/deals"] : [];
+  // /deals is a 404 while Admin → Settings "Show Offers and Discounts" is off; unreadable settings count as off.
+  const deals = settings && settings.promotions !== false ? ["/deals"] : [];
   const pages = ["/", "/shop", "/new", ...deals, "/about", "/contact", "/shipping", "/track", "/scriptures", gitaPath()].map((p) => ({ url: url(p) }));
   return [
     ...pages,

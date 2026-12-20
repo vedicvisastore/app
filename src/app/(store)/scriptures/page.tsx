@@ -8,7 +8,7 @@ import { db } from "@/db";
 import { GITA_SLUG, gitaPath } from "@/lib/scripture";
 import { scriptureLibrary } from "@/server/scripture/reader";
 import { getSite } from "@/server/site-config";
-import { Breadcrumbs, copyIn, readerLang, SITE } from "./_shared";
+import { Breadcrumbs, copyIn, Credit, readerLang, SITE } from "./_shared";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { content } = await getSite();
@@ -63,6 +63,7 @@ export default async function ScripturesPage() {
           </li>
         ))}
       </ul>
+      {gita && <Credit t={t} />}
     </Container>
   );
 }

@@ -125,7 +125,7 @@ function VerseEditor() {
       />
 
       <div className="space-y-4">
-        <SanskritCard chapter={chapter} verse={verse} v={d.verse} sourceUrl={d.chapter.sourceUrl} onDone={refresh} />
+        <SanskritCard chapter={chapter} verse={verse} v={d.verse} sourceUrl={d.chapter.sourceUrl} published={d.texts.some((t) => t.publishedAt)} onDone={refresh} />
 
         <Card className="p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -245,7 +245,7 @@ function WordTable({ words, onChange, lang }: { words: WordMeaning[]; onChange: 
 
 type VerseInfo = { number: number; numbered: boolean; speaker: string | null; sanskrit: string; iast: string; verified: boolean; verifiedAt: Date | null; verifiedBy: string | null; checkNote: string | null; source: string; sourceRevision: number | null };
 
-function SanskritCard({ chapter, verse, v, sourceUrl, onDone }: { chapter: number; verse: number; v: VerseInfo; sourceUrl: string | null; onDone: () => void }) {
+function SanskritCard({ chapter, verse, v, sourceUrl, published, onDone }: { chapter: number; verse: number; v: VerseInfo; sourceUrl: string | null; published: boolean; onDone: () => void }) {
   const trpc = useTRPC();
   const toast = useToast();
   const [checked, setChecked] = useState(v.verified);
@@ -316,6 +316,13 @@ function SanskritCard({ chapter, verse, v, sourceUrl, onDone }: { chapter: numbe
 
       <div className="mt-4 rounded-lg border border-line p-3">
         <Toggle checked={checked} onChange={setChecked} label="I compared this verse with a second source and it matches" />
+        {!checked && published && (
+          <p className="mt-2 rounded-lg bg-gulal-soft px-3 py-2 text-sm text-gulal" role="alert">
+            {v.verified
+              ? "This verse has a published translation. If you remove the check, shoppers will still see the translation but not the Sanskrit until it is checked again."
+              : "This verse has a published translation, but its Sanskrit isn't checked, so shoppers see the translation without the Sanskrit."}
+          </p>
+        )}
         <Field label="Checked against (and any differences)" className="mt-3">
           <input className="field" value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Gita Supersite (IIT Kanpur): same" />
         </Field>

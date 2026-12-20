@@ -13,6 +13,14 @@ import { applyTextAction, type TextAction, type TextState } from "@/lib/scriptur
 
 export class ScriptureError extends Error {}
 
+/** Postgres unique_violation (23505), also when the driver wraps it. */
+function isUniqueViolation(e: unknown): boolean {
+  for (let x: unknown = e, i = 0; x && i < 4; x = (x as { cause?: unknown }).cause, i++) {
+    if ((x as { code?: string }).code === "23505") return true;
+  }
+  return false;
+}
+
 type StatusCounts = Record<TextStatus, number>;
 const zero = (): StatusCounts => ({ draft: 0, needs_review: 0, approved: 0, published: 0 });
 
@@ -175,7 +183,8 @@ export async function changeTexts(
   const now = new Date();
   let changed = 0;
   const skipped: string[] = [];
-  await db.transaction(async (tx) => {
+  await db
+    .transaction(async (tx) => {
     const existing = await tx
       .select()
       .from(scriptureTexts)
@@ -230,7 +239,12 @@ export async function changeTexts(
       });
       changed++;
     }
-  });
+  })
+    .catch((e: unknown) => {
+      // Two people saving the same new text at once: the second insert hits the unique index.
+      if (isUniqueViolation(e)) throw new ScriptureError("Someone saved this text at the same moment. Reload the page and try again.");
+      throw e;
+    });
   return { changed, skipped };
 }
 
@@ -311,14 +325,25 @@ export async function publishApproved(db: DB, userId: number, chapter: number) {
   const c = await chapterRow(db, chapter);
   const rows = await db.select().from(scriptureTexts).where(and(eq(scriptureTexts.chapterId, c.id), eq(scriptureTexts.status, "approved")));
   const now = new Date();
+  let count = 0;
   await db.transaction(async (tx) => {
     for (const t of rows) {
+      // Same rules as a single publish (applyTextAction is the only place a status is decided).
+      const r = applyTextAction(
+        { body: t.body, words: t.words, status: t.status, publishedBody: t.publishedBody, publishedWords: t.publishedWords, publishedAt: t.publishedAt },
+        { body: t.body, words: t.words },
+        "publish",
+        now,
+      );
+      if (!r || "error" in r) continue;
+      const n = r.next;
       await tx
         .update(scriptureTexts)
-        .set({ status: "published", publishedBody: t.body, publishedWords: t.words, publishedAt: now, reviewerId: userId, updatedAt: now })
+        .set({ status: n.status, publishedBody: n.publishedBody, publishedWords: n.publishedWords, publishedAt: n.publishedAt, reviewerId: userId, updatedAt: now })
         .where(eq(scriptureTexts.id, t.id));
       await tx.insert(scriptureHistory).values({ chapterId: c.id, verseId: t.verseId, textId: t.id, action: "publish", before: { status: "approved" }, after: { status: "published" }, reason: "Published with the chapter batch", userId });
+      count++;
     }
   });
-  return { count: rows.length };
+  return { count };
 }

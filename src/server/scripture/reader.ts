@@ -164,15 +164,17 @@ export function gitaChapter(db: DB, number: number): Promise<ChapterBundle | nul
 }
 
 /** Verse references for the sitemap: only pages with verified Sanskrit (the rest say "being checked"). */
-export async function gitaSitemapRefs(db: DB): Promise<{ chapter: number; verse: number }[]> {
-  const sectionId = await gitaSection(db);
-  if (!sectionId) return [];
-  return db
-    .select({ chapter: scriptureChapters.number, verse: scriptureVerses.number })
-    .from(scriptureVerses)
-    .innerJoin(scriptureChapters, eq(scriptureChapters.id, scriptureVerses.chapterId))
-    .where(and(eq(scriptureChapters.sectionId, sectionId), eq(scriptureVerses.numbered, true), eq(scriptureVerses.sanskritVerified, true)))
-    .orderBy(asc(scriptureChapters.number), asc(scriptureVerses.number));
+export function gitaSitemapRefs(db: DB): Promise<{ chapter: number; verse: number }[]> {
+  return sharedCached("gita:v1:sitemap", { memoryMs: MEMORY }, async () => {
+    const sectionId = await gitaSection(db);
+    if (!sectionId) return [];
+    return db
+      .select({ chapter: scriptureChapters.number, verse: scriptureVerses.number })
+      .from(scriptureVerses)
+      .innerJoin(scriptureChapters, eq(scriptureChapters.id, scriptureVerses.chapterId))
+      .where(and(eq(scriptureChapters.sectionId, sectionId), eq(scriptureVerses.numbered, true), eq(scriptureVerses.sanskritVerified, true)))
+      .orderBy(asc(scriptureChapters.number), asc(scriptureVerses.number));
+  });
 }
 
 /** Picks the text in the reader's language, else the other one (with a flag so the page can say so). */
