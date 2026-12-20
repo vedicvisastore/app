@@ -6,6 +6,7 @@ import { prepareTab, showPdf } from "@/lib/pdf-fonts";
 import { useTRPC } from "@/lib/trpc/client";
 import type { inferRouterInputs } from "@trpc/server";
 import type { AppRouter } from "@/server/root";
+import { loadInvoicePdf, loadLabelsPdf } from "@/lib/browser-libs";
 
 type LabelsInput = inferRouterInputs<AppRouter>["admin"]["labels"];
 
@@ -40,12 +41,12 @@ export function useOrderDocs(onError: (message: string) => void) {
     busy,
     invoice: (id: number) =>
       run("invoice", async () => {
-        const [data, { buildInvoicePdf }] = await Promise.all([qc.fetchQuery(trpc.admin.invoice.queryOptions({ id }, { staleTime: 0 })), import("@/lib/pdf-invoice")]);
+        const [data, { buildInvoicePdf }] = await Promise.all([qc.fetchQuery(trpc.admin.invoice.queryOptions({ id }, { staleTime: 0 })), loadInvoicePdf()]);
         return { blob: await buildInvoicePdf(data), name: `invoice-${data.number}.pdf` };
       }),
     labels: (input: LabelsInput, layout: LabelLayout) =>
       run("labels", async () => {
-        const [data, { buildLabelsPdf }] = await Promise.all([qc.fetchQuery(trpc.admin.labels.queryOptions(input, { staleTime: 0 })), import("@/lib/pdf-labels")]);
+        const [data, { buildLabelsPdf }] = await Promise.all([qc.fetchQuery(trpc.admin.labels.queryOptions(input, { staleTime: 0 })), loadLabelsPdf()]);
         if (!data.labels.length) {
           onError("No paid orders to print labels for. Unpaid, cancelled and refunded orders are left out.");
           return null;

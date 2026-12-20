@@ -9,6 +9,7 @@ import { REPORT_SHEETS, reportNeeds, type ReportSheet } from "@/lib/report-sheet
 import { useTRPC } from "@/lib/trpc/client";
 import { cn } from "@/lib/utils";
 import { Card, PageHeader, Tabs, useToast } from "../_ui";
+import { loadExcelCatalogue, loadExcelReport } from "@/lib/browser-libs";
 
 type Tab = "guide" | "upload" | "download";
 
@@ -132,7 +133,7 @@ function useCatalogueDownload() {
     setBusy(true);
     try {
       const data = await qc.fetchQuery({ ...trpc.admin.exportCatalogue.queryOptions(), staleTime: 0 });
-      const { buildCatalogueWorkbook, downloadBlob } = await import("@/lib/excel-catalogue");
+      const { buildCatalogueWorkbook, downloadBlob } = await loadExcelCatalogue();
       const blob = await buildCatalogueWorkbook(empty ? { categories: data.categories, products: [] } : data);
       downloadBlob(blob, empty ? "vedicvisa-catalogue-template.xlsx" : `vedicvisa-catalogue-${new Date().toISOString().slice(0, 10)}.xlsx`);
     } catch (e) {
@@ -172,7 +173,7 @@ function Upload() {
     save.reset();
     setReading(true);
     try {
-      const { parseCatalogueWorkbook } = await import("@/lib/excel-catalogue");
+      const { parseCatalogueWorkbook } = await loadExcelCatalogue();
       const parsed = await parseCatalogueWorkbook(await f.arrayBuffer());
       setRows(parsed.rows);
       setWarnings(parsed.warnings);
@@ -311,8 +312,8 @@ function Downloads() {
     try {
       const need = reportNeeds(picked);
       const data = await qc.fetchQuery({ ...trpc.admin.reportData.queryOptions({ from: p.from.toISOString(), to: p.to.toISOString(), ...need }), staleTime: 0 });
-      const { buildReportWorkbook } = await import("@/lib/excel-report");
-      const { downloadBlob } = await import("@/lib/excel-catalogue");
+      const { buildReportWorkbook } = await loadExcelReport();
+      const { downloadBlob } = await loadExcelCatalogue();
       downloadBlob(await buildReportWorkbook(data, p.label, picked), `vedicvisa-report-${p.key}-${new Date().toISOString().slice(0, 10)}.xlsx`);
       setOpen(false);
     } catch (e) {

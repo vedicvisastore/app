@@ -9,6 +9,7 @@ import { adminLabel, cn, inr } from "@/lib/utils";
 import { anyOf, FilterBar, type FilterDef, paise, useUrlSearch, useUrlState } from "../_filters";
 import { useDuplicateProduct } from "../_duplicate";
 import { Card, NumberCell, PageHeader, Tabs, Toggle, useToast } from "../_ui";
+import { loadBoxContentsPdf, loadExcelCatalogue } from "@/lib/browser-libs";
 
 const SHOWN = anyOf("Any", [
   { value: "public", label: "In store" },
@@ -111,7 +112,7 @@ function Bundles() {
   const downloadPdf = async () => {
     setPdfBusy(true);
     try {
-      const [{ buildBoxContentsPdf }, { downloadBlob }] = await Promise.all([import("@/lib/pdf-box-contents"), import("@/lib/excel-catalogue")]);
+      const [{ buildBoxContentsPdf }, { downloadBlob }] = await Promise.all([loadBoxContentsPdf(), loadExcelCatalogue()]);
       const items = (singles.data ?? []).map((p) => ({ id: p.id, label: adminLabel(p), cost: p.cost, visibility: p.visibility }));
       const boxes = list.map((b) => ({ id: b.id, label: adminLabel(b), price: b.price, componentCost: costOf(b), visibility: b.visibility, components: b.components }));
       downloadBlob(buildBoxContentsPdf(items, boxes), `vedicvisa-box-contents-${new Date().toISOString().slice(0, 10)}.pdf`);

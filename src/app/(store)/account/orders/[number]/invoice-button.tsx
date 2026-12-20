@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Spinner } from "@/components/ui";
 import { prepareTab, showPdf } from "@/lib/pdf-fonts";
 import { useTRPC } from "@/lib/trpc/client";
+import { loadInvoicePdf } from "@/lib/browser-libs";
 
 /** Shopper's own invoice as a PDF (built in the browser). */
 export function InvoiceButton({ number }: { number: string }) {
@@ -22,7 +23,7 @@ export function InvoiceButton({ number }: { number: string }) {
           setBusy(true);
           setError("");
           try {
-            const [data, { buildInvoicePdf }] = await Promise.all([qc.fetchQuery(trpc.account.invoice.queryOptions({ number })), import("@/lib/pdf-invoice")]);
+            const [data, { buildInvoicePdf }] = await Promise.all([qc.fetchQuery(trpc.account.invoice.queryOptions({ number })), loadInvoicePdf()]);
             showPdf(await buildInvoicePdf(data), `invoice-${number}.pdf`, tab);
           } catch {
             tab?.close();
