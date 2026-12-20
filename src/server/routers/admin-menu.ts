@@ -38,6 +38,7 @@ export const adminMenuRouter = router({
       menuPages: fests.filter((f) => f.showInMenu).slice(0, 2).map((f) => ({ name: f.name, slug: f.slug })),
       categoryCount: menuCats.length,
       bar: { bg: theme["--color-shyam"] ?? "oklch(23% 0.085 268)", accent: theme["--color-gold"] ?? "oklch(80% 0.145 80)" },
+      promotions: settings.promotions !== false,
       pages: [
         ...[
           ["Home", "/"],

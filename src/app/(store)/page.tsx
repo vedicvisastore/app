@@ -90,7 +90,7 @@ export default async function Home() {
       {/* Hero: full-width banner carousel. The painting stays still; the slides move over it. */}
       <HeroBanner slides={bannerSlides} />
 
-      <HomePicks best={best} offers={onOffer} fresh={fresh} chips={offerChips} />
+      <HomePicks best={best} offers={onOffer} fresh={fresh} chips={offerChips} promotions={settings.promotions !== false} />
 
       {/* Shop by category: single items, so the store isn't only boxes and sets */}
       {catTiles.length > 1 && (

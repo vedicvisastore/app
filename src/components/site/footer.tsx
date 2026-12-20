@@ -1,7 +1,7 @@
 import { OrnamentDivider } from "./ornament";
 import Image from "next/image";
 import Link from "next/link";
-import { socialUrl, type StoreSettings } from "@/lib/settings-defaults";
+import { socialUrl, type PublicSettings } from "@/lib/settings-defaults";
 import type { SiteContent } from "@/content/defaults";
 import type { ShopLink } from "@/lib/shop-links";
 import { Container } from "../ui";
@@ -13,7 +13,7 @@ const linkCls = "inline-flex items-center gap-2.5 whitespace-nowrap leading-6 tr
 
 const Column = FooterGroup;
 
-export function Footer({ settings, categories = [], sets = [], copy, logo = "/brand/logo-round.jpg" }: { settings: StoreSettings; categories?: { slug: string; name: string }[]; sets?: ShopLink[]; copy: SiteContent["footer"]; logo?: string }) {
+export function Footer({ settings, categories = [], sets = [], copy, logo = "/brand/logo-round.jpg" }: { settings: PublicSettings; categories?: { slug: string; name: string }[]; sets?: ShopLink[]; copy: SiteContent["footer"]; logo?: string }) {
   const ig = socialUrl("instagram", settings.instagram);
   const yt = socialUrl("youtube", settings.youtube);
   const creator = socialUrl("instagram", settings.creatorInstagram);

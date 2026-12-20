@@ -83,6 +83,36 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   promotions: true,
 };
 
+/**
+ * The ONLY settings a public (shopper-facing) response may carry. Everything else stays server-side:
+ * private inboxes (eventAlertEmail, ticketCopyEmail), invoice/label details (businessPhone, address, GSTIN),
+ * moderation switches. Add a key here only if shoppers are meant to see it.
+ */
+export const PUBLIC_SETTING_KEYS = [
+  "shippingFee",
+  "freeShippingThreshold",
+  "ribbon",
+  "ribbonSeconds",
+  "deliveryDaysMin",
+  "deliveryDaysMax",
+  "supportEmail",
+  "supportPhone",
+  "instagram",
+  "creatorInstagram",
+  "youtube",
+  "heroSlides",
+  "menuCategories",
+  "menuItems",
+  "privacyEmail",
+  "assistant",
+  "promotions",
+] as const satisfies readonly (keyof StoreSettings)[];
+export type PublicSettings = Pick<StoreSettings, (typeof PUBLIC_SETTING_KEYS)[number]>;
+
+export function publicSettings(s: StoreSettings): PublicSettings {
+  return Object.fromEntries(PUBLIC_SETTING_KEYS.map((k) => [k, s[k]])) as PublicSettings;
+}
+
 /** Accepts a handle (@vedicvisa) or a full URL and returns a safe https link, or null. */
 export function socialUrl(kind: "instagram" | "youtube", value: string): string | null {
   const v = value.trim();

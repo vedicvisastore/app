@@ -20,6 +20,7 @@ import { quoteCart } from "../pricing";
 import { createRazorpayOrder, verifyPaymentSignature } from "../razorpay";
 import { invoiceData } from "../documents";
 import { getSettings } from "../settings";
+import { publicSettings } from "@/lib/settings-defaults";
 import { ADDRESS_MESSAGES, addressRules, normalisePhone } from "@/lib/address-rules";
 import { INDIAN_STATES } from "@/lib/utils";
 import { protectedProcedure, publicProcedure, router } from "../trpc";
@@ -129,10 +130,8 @@ export const catalogRouter = router({
       .map((d) => ({ id: d.id, name: d.name, type: d.type, value: d.value, minSubtotal: d.minSubtotal, maxDiscount: d.maxDiscount, endsAt: d.endsAt }));
     return { products, offers };
   }),
-  settings: publicProcedure.query(async ({ ctx }) => {
-    const s = await getSettings(ctx.db);
-    return s;
-  }),
+  /** Public: only the allowlisted keys (PUBLIC_SETTING_KEYS). Private inboxes and invoice details never leave the server. */
+  settings: publicProcedure.query(async ({ ctx }) => publicSettings(await getSettings(ctx.db))),
 });
 
 export const cartRouter = router({

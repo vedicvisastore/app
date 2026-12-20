@@ -13,6 +13,8 @@ export type PreviewData = {
   menuPages: { name: string; slug: string }[];
   categoryCount: number;
   bar: { bg: string; accent: string };
+  /** Admin → Settings → Show Offers and Discounts. false = the store has no Deals item. */
+  promotions?: boolean;
 };
 
 type Entry = { id: string; label: string; href?: string; dot?: boolean; chip?: boolean; newTab?: boolean; items?: Entry[]; sets?: Entry[] };
@@ -30,7 +32,7 @@ export function previewMenu(rows: MenuItemSetting[], d: PreviewData): Entry[] {
     ...[boxes, items].filter((s) => !!s).map(leaf),
     ...(kits.length ? [{ id: "kits", label: L("kits"), items: kits.map(leaf) }] : []),
     { id: "new", label: L("newLaunches"), href: "/new", chip: true },
-    { id: "deals", label: L("deals"), href: "/deals", dot: true, chip: true },
+    ...(d.promotions === false ? [] : [{ id: "deals", label: L("deals"), href: "/deals", dot: true, chip: true }]),
     ...d.menuPages.map((p) => ({ id: `page:${p.slug}`, label: p.name, href: `/c/${p.slug}`, dot: true, chip: true })),
     { id: "events", label: L("events"), href: "/events", chip: true },
     { id: "scriptures", label: L("scriptures"), href: "/scriptures", chip: true },

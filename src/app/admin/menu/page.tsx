@@ -198,6 +198,7 @@ function noteOf(r: MenuItemSetting, rows: MenuItemSetting[], d: PreviewData): st
   if (r.id === "boxes" && !has("bhakti-boxes")) return "Not in the store now: no boxes are on sale";
   if (r.id === "items" && !has("items")) return "Not in the store now: no single items are on sale";
   if (r.id === "kits" && !d.sets.some((s) => s.slug !== "bhakti-boxes" && s.slug !== "items")) return "Not in the store now: no other sets are on sale";
+  if (r.id === "deals" && d.promotions === false) return "Not in the store now: offers and discounts are switched off in Settings";
   if (r.id === "customPages") return d.menuPages.length ? `Shows: ${d.menuPages.map((p) => p.name).join(", ")}` : "No custom page is set to show in the menu";
   if (r.id === "help" && rows.filter((x) => x.in === "help").every((x) => x.hidden)) return "Not in the store: every link inside Help is hidden";
   return null;

@@ -14,7 +14,7 @@ type Tab = "best" | "offers" | "new";
  * First thing under the hero: what's selling, what's on offer, what's new, as a swipeable product rail,
  * with the store's live offers as small chips above it. Products first, at a glance.
  */
-export function HomePicks({ best, offers, fresh, chips }: { best: CardProduct[]; offers: CardProduct[]; fresh: CardProduct[]; chips: { text: string; kind: "offer" | "shipping" | "sale" }[] }) {
+export function HomePicks({ best, offers, fresh, chips, promotions = true }: { best: CardProduct[]; offers: CardProduct[]; fresh: CardProduct[]; chips: { text: string; kind: "offer" | "shipping" | "sale" }[]; promotions?: boolean }) {
   const c = useContent().home;
   const tabs = (
     [
@@ -55,7 +55,7 @@ export function HomePicks({ best, offers, fresh, chips }: { best: CardProduct[];
 
         <div className="flex flex-wrap items-end justify-between gap-4">
           <h2 id="picks" className="text-[length:clamp(1.9rem,2.4vw+1rem,3rem)]">
-            {c.picksTitle}
+            {promotions ? c.picksTitle : c.picksTitleNoOffers}
           </h2>
           <Link href={allHref} className="inline-flex items-center gap-1.5 text-sm font-bold text-royal">
             {c.picksAll} <ArrowRight className="size-4" aria-hidden />
